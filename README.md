@@ -49,6 +49,10 @@ Listings are grouped by buy/rent intent, street address, and unit. For syndicate
 
 Live feeds are refreshed at startup, every 12 hours while the process runs, and on demand. Source coverage shows configured feed health alongside the research list, including manual and inaccessible sources. The app does not automatically derive school, station, or assessment data, or harvest local leads. Price and neighborhood filters use the fields supplied by the feeds.
 
+## RentCast coverage check
+
+Add `RENTCAST_API_KEY` to the local `.env` file and run `npm run rentcast:coverage` from this checkout. The check requests active long-term rentals for 07042 and 07043, up to one page per ZIP. It reports unique local rentals, recent observations, and possible original listing links. Agent and office websites do not count as listing links. A page at the provider's limit is marked as incomplete so the test does not silently consume additional quota. The check does not add listings to the app or schedule refreshes. [RentCast rental endpoint](https://developers.rentcast.io/reference/rental-listings-long-term) · [Billing and quota](https://developers.rentcast.io/reference/billing-and-pricing)
+
 ## Saved-search notifications
 
 In **Save search**, enable **Daily digest of new matches**, **Alert me to new matches**, or both. The **Notifications** panel shows matching listings first observed after you enabled the option. Daily digests group matches by completed New York calendar day, and new-match alerts show each listing separately. The panel shows up to 14 days of matches. An open, active dashboard checks about every 15 minutes while any saved search has notifications enabled. The hosted panel and its saved searches are browser-local. These options use the dashboard and do not send email or run when the dashboard is closed.
