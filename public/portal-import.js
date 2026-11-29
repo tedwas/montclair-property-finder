@@ -66,13 +66,18 @@ function amount(value) {
 
 const allowedStatuses = new Map(['Active', 'Coming soon', 'Pending', 'Back on market']
   .map(status => [status.toLowerCase(), status]));
+const retiredStatuses = new Map(['Sold', 'Rented', 'Off market', 'Withdrawn', 'Expired']
+  .map(status => [status.toLowerCase(), status]));
+export const portalFreshHours = 48;
+const hour = 3600000;
 
-export function portalBatches(raw, checkedAt, keyFor) {
+export function portalBatches(raw, checkedAt, keyFor, { scheduled = false } = {}) {
   if (typeof raw !== 'string' || raw.length > portalFileLimit) throw new Error('Choose a file under 300 KB.');
   const text = raw.replace(/^\uFEFF/, '').trim();
   const records = text.startsWith('[') ? JSON.parse(text) : redfinExport(text);
   if (!Array.isArray(records) || records.length > 500) throw new Error('Import up to 500 listings at a time.');
   const grouped = new Map();
+  const cutoff = Date.parse(checkedAt) - portalFreshHours * hour;
   for (const record of records) {
     if (typeof record?.address !== 'string' || !['buy', 'rent'].includes(record.intent)) continue;
     const location = /^(.*?),\s*(?:Upper\s+)?Montclair(?: Twp\.?)?,\s*NJ\s+0704[23](?:-\d{4})?$/i.exec(record.address.trim());
@@ -85,12 +90,17 @@ export function portalBatches(raw, checkedAt, keyFor) {
     const unit = addressParts[2]?.toUpperCase();
     if (!/^\d[\w-]*\s+\S/.test(address) || address.length > 160) continue;
     const price = amount(record.price);
-    if (!price) continue;
     const url = URL.canParse(record.url) ? new URL(record.url) : null;
     const portal = url && portals.find(item => url.hostname === item.host && item.path.test(url.pathname));
     if (!portal || url.protocol !== 'https:' || url.port || url.username || url.password) continue;
     const rawStatus = typeof record.status === 'string' ? record.status.trim().toLowerCase() : '';
-    if (['sold', 'rented', 'off market', 'withdrawn', 'expired'].includes(rawStatus)) continue;
+    const retired = retiredStatuses.has(rawStatus);
+    if ((!scheduled && retired) || (!retired && !price)) continue;
+    const observed = Date.parse(record.observedAt);
+    const evidence = URL.canParse(record.evidenceUrl) ? new URL(record.evidenceUrl) : null;
+    if (scheduled && (!Number.isFinite(observed) || observed < cutoff || observed > Date.parse(checkedAt)
+        || !evidence || evidence.origin !== url.origin || evidence.username || evidence.password
+        || (!allowedStatuses.has(rawStatus) && !retired))) continue;
     const { intent } = record;
     const id = portal.id + '-portal-' + intent;
     const batch = grouped.get(id) ?? {
@@ -99,13 +109,45 @@ export function portalBatches(raw, checkedAt, keyFor) {
       health: 'Imported snapshot', format: 'portal-capture', rows: new Map()
     };
     const row = { address, unit, intent, price, url: url.origin + url.pathname,
-      status: allowedStatuses.get(rawStatus) ?? null, beds: amount(record.beds), baths: amount(record.baths),
+      status: allowedStatuses.get(rawStatus) ?? retiredStatuses.get(rawStatus) ?? null,
+      beds: amount(record.beds), baths: amount(record.baths),
       sqft: amount(record.sqft) || undefined,
       propertyType: typeof record.propertyType === 'string' ? record.propertyType.slice(0, 80) : undefined,
       priceKind: record.priceKind === 'starting-total' ? 'starting-total' : undefined };
-    batch.rows.set(keyFor(row), row);
+    const key = keyFor(row);
+    if (scheduled) {
+      row.checkedAt = new Date(observed).toISOString();
+      row.expiresAt = new Date(observed + portalFreshHours * hour).toISOString();
+      row.evidenceUrl = evidence.origin + evidence.pathname;
+      if (retired) row.retired = true;
+      if (batch.rows.get(key)?.checkedAt >= row.checkedAt) continue;
+    }
+    batch.rows.set(key, row);
     grouped.set(id, batch);
   }
-  if (!grouped.size) throw new Error('No Montclair listings with prices and Zillow, Redfin, or Realtor.com listing links were found.');
+  if (!grouped.size) throw new Error(scheduled
+    ? 'No Montclair observations with evidence from the past 48 hours were found.'
+    : 'No Montclair listings with prices and Zillow, Redfin, or Realtor.com listing links were found.');
   return [...grouped.values()].map(batch => ({ ...batch, rows: [...batch.rows.values()] }));
+}
+
+export function mergePortalObservations(manual, observations, asOf, keyFor) {
+  const groups = new Map();
+  for (const batch of manual) {
+    const rows = new Map(batch.rows.map(row => [keyFor(row), { ...row, checkedAt: batch.checkedAt }]));
+    groups.set(batch.id, { ...batch, rows, observedAt: batch.checkedAt });
+  }
+  for (const { source, row, key } of observations) {
+    const group = groups.get(source.id) ?? { ...source, observedAt: row.checkedAt, rows: new Map() };
+    group.observedAt = group.observedAt > row.checkedAt ? group.observedAt : row.checkedAt;
+    group.checkedAt = group.checkedAt > source.checkedAt ? group.checkedAt : source.checkedAt;
+    group.scheduled = true;
+    const previous = group.rows.get(key);
+    if (!previous || previous.checkedAt < row.checkedAt) group.rows.set(key, row);
+    groups.set(source.id, group);
+  }
+  return [...groups.values()].map(group => ({ ...group,
+    rows: [...group.rows.values()].filter(row => !row.retired && (
+      row.expiresAt ? row.expiresAt > asOf : Date.parse(asOf) - Date.parse(row.checkedAt) < 7 * 24 * hour))
+  }));
 }
