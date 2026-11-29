@@ -12,7 +12,7 @@
   <header class="top">
     <div class="wrap top-content">
       <a class="brand" href="/" aria-label="Montclair Property Finder home"><span class="mark" aria-hidden="true">M</span><span class="wordmark">Montclair <span>Property Finder</span></span></a>
-      <div class="top-actions"><button type="button" id="notifications-button" class="quiet">Notifications</button><button type="button" id="sources-button" class="plain">Sources</button><button type="button" id="refresh" class="quiet" hidden>Refresh listings</button></div>
+      <div class="top-actions"><button type="button" id="notifications-button" class="quiet">Notifications</button><button type="button" id="sources-button" class="plain">Sources</button><button type="button" id="refresh" class="quiet" hidden>Check live sources</button></div>
     </div>
   </header>
   <main class="wrap">
@@ -50,7 +50,7 @@
             <label class="check"><input name="pets" type="checkbox"> Pets allowed</label>
             <label class="check"><input name="parking" type="checkbox"> Parking</label>
           </fieldset>
-          <button class="primary" type="submit">Apply filters</button>
+          <button id="search-listings" class="primary" type="submit">Apply filters</button>
           <button class="quiet" type="button" id="save-search">Save search</button>
           <p id="search-feedback" class="muted" role="status"></p>
         </form>
@@ -60,6 +60,7 @@
         <div class="results-controls">
           <div class="tabs" aria-label="Listing view">
             <button data-filter="all" aria-pressed="true">All matches</button>
+            <button data-filter="live" aria-pressed="false" hidden>Live results</button>
             <button data-filter="new" aria-pressed="false">New since last visit</button>
             <button data-filter="saved" aria-pressed="false">Saved</button>
           </div>

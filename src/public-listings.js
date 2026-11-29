@@ -6,6 +6,8 @@ export const publicSources = [
     format: 'bozzuto', url: 'https://www.bozzuto.com/apartments-for-rent/nj/montclair/two-south-willow/floor-plans' },
   { id: 'rock-properties', name: 'Rock Properties', origin: 'Rock Properties property management',
     format: 'appfolio', url: 'https://rockproperties.appfolio.com/listings/listings' },
+  { id: 'sterling-properties', name: 'Sterling Properties', origin: 'Sterling Properties property management',
+    format: 'appfolio', url: 'https://sterlingproperties.appfolio.com/listings/listings' },
   { id: 'montclair-arms', name: 'JCMLiving · Montclair Arms', origin: 'JCMLiving property management',
     format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-arms/availability/' },
   { id: 'montclair-estates', name: 'JCMLiving · Montclair Estates', origin: 'JCMLiving property management',
@@ -167,20 +169,23 @@ export function parseTwoSouthWillowUnits(html, url, checkedAt) {
 export function parseAppFolioRentals(html, url, checkedAt) {
   const cards = html.split(/<div class="listing-item result js-listing-item"[^>]*>/g).slice(1);
   if (!cards.length && !/(?:no available rentals|no current listings|no rental listings|no results found)/i.test(html)) {
-    throw new Error('Rock Properties listing results could not be read');
+    throw new Error('AppFolio listing results could not be read');
   }
   const rows = [];
   for (const card of cards) {
     const fullAddress = clean(card.match(/class="[^"]*js-listing-address[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1]);
     const local = /^(.*),\s*(?:Upper )?Montclair,\s*NJ\s+\d{5}$/i.exec(fullAddress);
     if (!local) continue;
-    const [address, unit] = local[1].split(/,\s*#\s*/);
+    const [, street, explicit, bare] = /^(.*?)(?:\s*,\s*(?:(?:(?:unit|apt\.?)\s+#?\s*|#\s*)([a-z0-9-]+)|([a-z0-9-]*\d[a-z0-9-]*)))?$/i
+      .exec(local[1]);
+    const address = street.trim();
+    const unit = (explicit ?? bare)?.toUpperCase();
     const detail = card.match(/href="(\/listings\/detail\/[a-f0-9-]+)"/i)?.[1];
     const fields = new Map([...card.matchAll(/<dt class="detail-box__label">([\s\S]*?)<\/dt>\s*<dd class="detail-box__value[^"]*">([\s\S]*?)<\/dd>/g)]
       .map(([, label, value]) => [clean(label), clean(value)]));
     const rooms = /^(Studio|\d+ bd)\s*\/\s*(\d+(?:\.\d+)?) ba/i.exec(fields.get('Bed / Bath') ?? '');
     const amount = /\$([\d,]+(?:\.\d{2})?)/.exec(fields.get('RENT') ?? '')?.[1];
-    if (!detail || !rooms || !amount) throw new Error('Rock Properties rental fields were incomplete');
+    if (!detail || !rooms || !amount) throw new Error('AppFolio rental fields were incomplete');
     const dates = availableOn(fields.get('Available') ?? '', checkedAt);
     const policy = clean(card.match(/class="js-listing-pet-policy"[^>]*>\s*<span[^>]*>Pet Policy:<\/span>([\s\S]*?)<\/span>/i)?.[1]);
     rows.push({

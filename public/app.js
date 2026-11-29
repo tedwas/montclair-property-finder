@@ -2,7 +2,7 @@ import { hasFreshStatusCheck, hasPriceDisagreement, statusPresentation } from '/
 import { searchNotifications } from '/notifications.js';
 import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
 import { digestTemplate } from '/digest-template.js';
-import { matches } from '/matching.js';
+import { listingFromLiveSources, matches } from '/matching.js';
 
 const $ = selector => document.querySelector(selector);
 const search = $('#search');
@@ -15,6 +15,8 @@ let previousVisit;
 let openListing;
 let noticeError = '';
 let refreshing = false;
+let liveReady = false;
+let pendingLiveCheck = false;
 let lastRequest = Date.now();
 const notificationReadKey = 'montclair-notifications-read-v1';
 const refreshInterval = 15 * 60 * 1000;
@@ -98,6 +100,8 @@ function renderNotice() {
         + (state.lastRefresh ? ' · Latest check ' + date(state.lastRefresh) : '')
       : 'Live mode · No listing feeds configured.');
   $('#refresh').hidden = state.mode === 'demo';
+  $('button[data-filter="live"]').hidden = state.mode === 'demo';
+  $('#search-listings').textContent = state.mode === 'live' ? 'Search live' : 'Apply filters';
 }
 
 function notificationItem(entry, unread = false) {
@@ -156,18 +160,30 @@ function renderAuctions() {
     + '<p>' + sourceLink('Open the Sheriff’s sale calendar', source.url) + '</p>';
 }
 
+function liveSourceChecks() {
+  return new Map(state.health.filter(source => source.health === 'Connected')
+    .map(source => [source.id, source.checkedAt]));
+}
+
 function renderListings() {
   if (!state) return;
   renderNotifications();
   renderAuctions();
-  let rows = state.listings.filter(row => view === 'saved'
+  if (view === 'live' && !liveReady) {
+    $('#count').textContent = '';
+    $('#listings').textContent = refreshing ? 'Checking live sources…' : 'No live results are available. Try checking again.';
+    return;
+  }
+  const checks = view === 'live' ? liveSourceChecks() : null;
+  const listings = checks ? state.listings.map(row => listingFromLiveSources(row, checks)).filter(Boolean) : state.listings;
+  let rows = listings.filter(row => view === 'saved'
     ? state.saved.includes(row.id)
     : matches(row, query));
   if (view === 'new' && previousVisit) rows = rows.filter(row => row.firstSeen > previousVisit);
   rows.sort($('#sort').value === 'price'
     ? (left, right) => (left.price ?? Infinity) - (right.price ?? Infinity) || right.firstSeen.localeCompare(left.firstSeen)
     : (left, right) => right.firstSeen.localeCompare(left.firstSeen));
-  $('#count').textContent = rows.length + (rows.length === 1 ? ' listing' : ' listings');
+  $('#count').textContent = rows.length + (view === 'live' ? ' live' : '') + (rows.length === 1 ? ' listing' : ' listings');
   $('#listings').innerHTML = rows.map(row => {
     const seen = state.seen[row.id];
     const saved = state.saved.includes(row.id);
@@ -193,7 +209,9 @@ function renderListings() {
         </footer>
       </div></article>`;
   }).join('') || '<p class="empty">' + (view === 'saved' ? 'Save a listing to keep track of it here.'
-    : view === 'new' ? 'No new matches since your last visit.' : 'No listings match these filters.') + '</p>';
+    : view === 'new' ? 'No new matches since your last visit.'
+      : view === 'live' ? 'No responding live sources reported listings matching these filters.'
+        : 'No listings match these filters.') + '</p>';
 }
 
 function renderDetails(row) {
@@ -260,6 +278,7 @@ function renderSources() {
     if (source.health === 'Connected') {
       status = (source.count ? count : 'Checked successfully · ' + count) + ' · ' + checkTime(source.checkedAt);
       if (source.browserRendered) status += ' · Browser rendered';
+      if (source.reusedLiveCheck) status += ' · Recent check reused';
     } else if (source.health === 'Saved snapshot') {
       status = (source.browserRendered ? 'Cloudflare capture · ' + count : 'Showing ' + count)
         + ' from ' + checkTime(source.checkedAt) + ' · Live check unavailable';
@@ -325,27 +344,36 @@ function updateNotice(error) {
   renderNotice();
 }
 
+function selectView(next) {
+  view = next;
+  for (const button of document.querySelectorAll('.tabs button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.filter === view));
+  }
+}
+
 search.addEventListener('input', () => search.elements.maxPrice.setCustomValidity(''));
 search.addEventListener('submit', event => {
   event.preventDefault();
   const values = readQuery();
   if (values) {
     query = values;
-    renderListings();
+    if (state?.mode === 'live') {
+      selectView('live');
+      refreshListings(true);
+    } else renderListings();
   }
 });
 picker.addEventListener('change', () => {
   restoreSearch(state.profiles.find(row => row.id === picker.value)?.query);
-  renderListings();
+  if (view === 'live') refreshListings(true);
+  else renderListings();
 });
 $('#sort').addEventListener('change', renderListings);
 document.querySelector('.tabs').addEventListener('click', event => {
   if (!event.target.dataset.filter) return;
-  view = event.target.dataset.filter;
-  for (const button of document.querySelectorAll('.tabs button')) {
-    button.setAttribute('aria-pressed', String(button === event.target));
-  }
-  renderListings();
+  selectView(event.target.dataset.filter);
+  if (view === 'live') refreshListings(true);
+  else renderListings();
 });
 
 $('#listings').addEventListener('click', async event => {
@@ -355,7 +383,10 @@ $('#listings').addEventListener('click', async event => {
   try {
     if (open) {
       openListing = open;
-      renderDetails(state.listings.find(row => row.id === open));
+      const row = state.listings.find(row => row.id === open);
+      const displayed = view === 'live' && row ? listingFromLiveSources(row, liveSourceChecks()) : row;
+      if (!displayed) return;
+      renderDetails(displayed);
       $('#details-dialog').showModal();
       state = await api('preferences', { action: 'seen', id: open });
     } else {
@@ -511,24 +542,35 @@ $('#notifications-read').addEventListener('click', () => {
   $('button[aria-label="Close notifications"]').focus();
 });
 
-async function refreshListings() {
-  if (refreshing || state?.mode !== 'live') return;
+async function refreshListings(force = false) {
+  if (state?.mode !== 'live') return;
+  if (refreshing) {
+    pendingLiveCheck ||= force;
+    return;
+  }
   refreshing = true;
+  if (force) liveReady = false;
   lastRequest = Date.now();
   const button = $('#refresh');
   button.disabled = true;
   button.textContent = 'Refreshing…';
+  if (view === 'live' && force) renderListings();
   try {
-    state = await api('refresh', {});
+    state = await (force ? api('refresh', {}) : api('state'));
+    if (force) liveReady = true;
     updateNotice();
-    renderListings();
   } catch (error) {
     updateNotice(error);
   } finally {
-    button.textContent = 'Refresh listings';
+    button.textContent = 'Check live sources';
     button.disabled = false;
     refreshing = false;
   }
+  if (pendingLiveCheck) {
+    pendingLiveCheck = false;
+    return refreshListings(true);
+  }
+  renderListings();
 }
 
 function refreshActiveSearches() {
@@ -536,7 +578,7 @@ function refreshActiveSearches() {
   if (!state?.profiles.some(profile => profile.notifications?.daily || profile.notifications?.newMatch)) return;
   if (Date.now() - lastRequest >= refreshInterval) refreshListings();
 }
-$('#refresh').addEventListener('click', refreshListings);
+$('#refresh').addEventListener('click', () => refreshListings(true));
 document.addEventListener('visibilitychange', refreshActiveSearches);
 setInterval(refreshActiveSearches, refreshInterval);
 for (const button of document.querySelectorAll('[data-close]')) {

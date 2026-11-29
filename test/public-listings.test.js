@@ -196,6 +196,15 @@ test('Rock Properties filters to Montclair and preserves direct links and advert
   assert.deepEqual([rows[0].unit, rows[0].price, rows[0].petsAllowed, rows[0].availabilityLabel],
     ['07', 2295, true, 'Available now']);
   assert.equal(new URL(rows[0].url).hostname, 'rockproperties.appfolio.com');
+  const sterling = publicSources.find(source => source.id === 'sterling-properties');
+  const unitFormats = [', 208,', ', Unit 208,', ', # 208,', ', # A,'];
+  for (const spelling of unitFormats) {
+    const html = listing('Montclair').replace(', # 07,', spelling);
+    const [row] = await readPublicListings(sterling, async () => new Response(html), time);
+    assert.equal(row.address, '74 Montague Place');
+    assert.equal(row.unit, spelling.includes(' A') ? 'A' : '208');
+    assert.equal(new URL(row.url).hostname, 'sterlingproperties.appfolio.com');
+  }
   assert.deepEqual(await readPublicListings(feed, async () => new Response(listing('Clifton')), time), []);
   await assert.rejects(readPublicListings(feed, async () => new Response('<title>Sign in</title>'), time), /could not be read/);
 });
