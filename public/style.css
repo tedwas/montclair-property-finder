@@ -122,3 +122,9 @@ dd { margin: 0; color: var(--soft); }
 .notification h3 { margin: 0; }
 .notification .unread { color: var(--brick); font-size: .875rem; font-weight: 650; }
 .notification ul { padding-inline-start: 20px; margin: 4px 0; }
+
+.email-options { display: grid; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.email-options legend { padding-inline: 4px; }
+.email-options select:disabled { color: var(--soft); background-color: #f2efe8; opacity: 1; }
+.delivery-status { justify-self: start; color: #714820; background: #f5e8d4; border-radius: 5px; padding: 2px 7px; font-size: .875rem; font-weight: 650; }
+.delivery-status.available { color: var(--forest); background: #e8eee5; }
