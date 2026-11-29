@@ -24,7 +24,7 @@ export function searchNotifications(profiles, listings, now) {
     if (!daily && !newMatch) continue;
     const days = new Map();
     for (const row of recent) {
-      if (!matches(row, profile.query)) continue;
+      if (!matches(row, profile.query, Date.parse(now))) continue;
       if (newMatch && row.firstSeen > newMatch) {
         entries.push({ id: JSON.stringify([profile.id, 'match', row.id]),
           type: 'match', search: profile.name, date: row.firstSeen, rows: [row] });

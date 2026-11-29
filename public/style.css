@@ -99,6 +99,8 @@ dt { font-weight: 650; }
 dd { margin: 0; color: var(--soft); }
 .report-list { margin: 7px 0; padding: 0; list-style: none; }
 .report-list li { border-top: 1px solid var(--line); padding: 7px 0; display: grid; gap: 2px; }
+#portal-import { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+#portal-file { display: block; margin-bottom: 10px; width: 100%; }
 .report-list span, .muted, #email-note { color: var(--soft); font-size: .875rem; }
 #profile-error { color: #8b2820; }
 #profile-error:empty { display: none; }

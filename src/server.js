@@ -4,9 +4,10 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { demoListings } from './demo.js';
-import { assemble } from './model.js';
+import { assemble, propertyKey } from './model.js';
 import { catalog, loadFeeds, refreshFeeds } from './sources.js';
 import { notificationSettings } from '../public/notifications.js';
+import { portalBatches, portalFileLimit } from '../public/portal-import.js';
 import { nextDigest, sendDigest } from './digests.js';
 
 const files = new Map([
@@ -68,13 +69,13 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-async function body(req) {
+async function body(req, limit = 15000) {
   if (req.headers['content-type'] !== 'application/json') throw new Error('Expected JSON');
   let text = '';
   req.setEncoding('utf8');
   for await (const chunk of req) {
     text += chunk;
-    if (text.length > 15000) throw new Error('Request too large');
+    if (text.length > limit) throw new Error('Request too large');
   }
   return JSON.parse(text);
 }
@@ -124,13 +125,14 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
           if (auctionSource?.rows) next.auctions = auctionSource.rows;
           next.listings = assemble(next.listings, results.filter(source => source.rows && source !== auctionSource), time);
           next.lastRefresh = time;
+          const imported = next.health.filter(source => source.format === 'portal-capture');
           next.health = results.map(({ id, name, url, format, health, checkedAt, attemptedAt, rows, browserRendered }) => {
             const previous = next.health.find(source => source.id === id);
             if (format === 'sheriff-sales' && !rows && previous?.checkedAt) {
               return { ...previous, health: 'Saved snapshot', attemptedAt };
             }
             return { id, name, url, format, health, checkedAt, attemptedAt, count: rows?.length, browserRendered };
-          });
+          }).concat(imported);
         });
         if (!emailEnabled) return;
         for (const profile of state.profiles) {
@@ -180,8 +182,22 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
         return json(res, 403, { error: 'Open the dashboard on localhost.' });
       }
       let input;
-      try { input = await body(req); } catch { return json(res, 400, { error: 'Invalid request' }); }
+      try { input = await body(req, route === '/api/portal-import' ? portalFileLimit * 2 : 15000); }
+      catch { return json(res, 400, { error: 'Invalid request' }); }
       if (route === '/api/refresh') return json(res, 200, await refresh());
+      if (route === '/api/portal-import' && mode === 'live') {
+        let batches;
+        try { batches = portalBatches(input?.file, now(), propertyKey); }
+        catch (error) { return json(res, 400, { error: error.message }); }
+        await serialized(() => commit(next => {
+          for (const batch of batches) {
+            next.listings = assemble(next.listings, [batch], batch.checkedAt);
+            const { rows, ...health } = batch;
+            next.health = next.health.filter(source => source.id !== batch.id).concat({ ...health, count: rows.length });
+          }
+        }));
+        return json(res, 200, { count: batches.reduce((total, batch) => total + batch.rows.length, 0) });
+      }
       if (route !== '/api/preferences') return json(res, 404, { error: 'Page unavailable' });
       const result = await serialized(async () => {
         if (input?.action === 'visit') {

@@ -22,6 +22,28 @@ The JCMLiving Montclair Arms and Montclair Estates connectors share one Browser 
 
 The Essex County Sheriff’s public calendar feeds the **Essex County auction notices** panel. It shows upcoming Montclair and Upper Montclair addresses, scheduled dates and links to the official notices. Auction records are separate from the listing filters and alerts. Follow the official links for changes to the schedule.
 
+### Portal imports
+
+In live mode, **Sources → Import portal listings** accepts [Redfin listing CSV exports](https://support.redfin.com/hc/en-us/articles/360016476931-Downloading-Data) and JSON captures of Zillow, Redfin, or Realtor.com listing observations. Imports are grouped by portal and by For sale or For rent. The most recent import for each group replaces that group's previous capture. The dashboard uses the capture date, matches by address and unit, and only shows records exclusive to a portal capture in regular search results for seven days. Portal reports can carry prices and reported statuses but do not count as independent confirmation because they can share the same listing feed.
+
+Use a JSON array of observations with a full Montclair, NJ address including ZIP, an intent, a price and a listing link. Add a status only if the portal explicitly showed it. The private hosted dashboard stores portal imports in its database so they are available from other devices.
+
+```json
+[
+  {
+    "address": "12 Sample Lane Unit 2, Montclair, NJ 07042",
+    "intent": "rent",
+    "price": 3150,
+    "url": "https://www.redfin.com/NJ/Montclair/example/home/123456",
+    "beds": 2,
+    "baths": 1,
+    "status": "Active"
+  }
+]
+```
+
+Portal imports are dated observations. The hosted refresh uses the most recent stored imports; it does not query the portals when they deny server-side browser access.
+
 Run `npm run rentcast:snapshot -- ./data/rentcast-snapshot.json` to capture a dated batch for the private demo. The command uses up to four requests, one per listing type and ZIP code, and keeps records RentCast saw in the previous seven days. Deploy the capture with the private Site’s snapshot data. Normal dashboard refreshes use the published capture and cost no RentCast requests.
 
 Each JSON endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.

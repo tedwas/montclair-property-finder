@@ -1,5 +1,7 @@
-export function matches(row, query) {
+export function matches(row, query, asOf = Date.now()) {
   return row.available
+    && (!row.sources?.length || row.sources.some(source => !source.portalCapture
+      || asOf - Date.parse(source.checkedAt) <= 7 * 86400000))
     && (!query.intent || row.intent === query.intent)
     && (!query.neighborhood || row.neighborhood?.toLowerCase() === query.neighborhood.toLowerCase())
     && (!query.propertyType || row.propertyType?.toLowerCase() === query.propertyType.toLowerCase())

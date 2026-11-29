@@ -133,7 +133,7 @@ function statusNote({ report, confirmed, stale }) {
   if (!report) return '';
   const attribution = confirmed ? 'Confirmed by independent sources' : report.name;
   const checked = checkTime(report.checkedAt);
-  return [attribution, report.checkedAt ? (stale ? 'Last checked ' : 'Checked ') + checked : null]
+  return [attribution, report.checkedAt ? (report.portalCapture ? 'Captured ' : stale ? 'Last checked ' : 'Checked ') + checked : null]
     .filter(Boolean).join(' · ');
 }
 
@@ -213,7 +213,7 @@ function renderDetails(row) {
   const reports = row.sources.map(report => `<li><strong>${report.url
     ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
     : escape(report.name)}</strong>
-    <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
+    <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}${report.portalCapture ? 'Captured' : 'Checked'} ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
     ${Number.isFinite(report.price) ? `<span>Advertised ${escape(listingPrice(report.price, row.intent, report.priceKind))}</span>` : ''}
     <span>Underlying feed: ${escape(report.origin)}${{
       'Unavailable': ' · Live check unavailable', 'Saved snapshot': ' · Live check unavailable',
@@ -241,10 +241,11 @@ function sourceLink(name, url) {
 }
 
 function renderSources() {
+  $('#portal-import').hidden = state.mode !== 'live';
   const names = new Set(state.health.map(source => source.name));
   const exclusive = new Map();
   for (const listing of state.listings) {
-    if (!listing.available || listing.sources.length !== 1) continue;
+    if (!matches(listing, {}) || listing.sources.length !== 1) continue;
     const id = listing.sources[0].id;
     const counts = exclusive.get(id) ?? { buy: 0, rent: 0 };
     counts[listing.intent]++;
@@ -284,6 +285,38 @@ function renderSources() {
     + '<h3>Browse listings and public records</h3><dl>' + links + '</dl>'
     + (access ? '<h3>Access or setup needed</h3><dl>' + access + '</dl>' : '');
 }
+
+$('#portal-import').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const result = $('#portal-import-result');
+  const file = form.elements.file.files[0];
+  if (!file) return;
+  if (file.size > 300000) {
+    result.textContent = 'Choose a file under 300 KB.';
+    return;
+  }
+  const submit = form.querySelector('button');
+  submit.disabled = true;
+  result.textContent = 'Importing listings…';
+  try {
+    const { count } = await api('portal-import', { file: await file.text() });
+    result.textContent = count + (count === 1 ? ' portal record imported.' : ' portal records imported.');
+    form.reset();
+    try {
+      state = await api('state');
+      renderSources();
+      renderNotice();
+      renderListings();
+    } catch {
+      result.textContent += ' Refresh the dashboard to see the updated listings.';
+    }
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 
 function updateNotice(error) {
   noticeError = error?.message ?? '';

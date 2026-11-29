@@ -28,6 +28,7 @@ export function assemble(previous, batches, checkedAt) {
       const id = propertyKey(row);
       const listing = map.get(id) ?? { id, firstSeen: checkedAt, changes: [], sources: [] };
       const source = { ...row, id: batch.id, name: batch.name, origin: row.origin ?? batch.origin, checkedAt };
+      if (batch.format === 'portal-capture') source.portalCapture = true;
       const old = listing.sources.find(item => item.id === batch.id);
       if (old && old.price != null && row.price != null && old.price !== row.price) {
         listing.changes.push({
