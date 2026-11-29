@@ -82,6 +82,9 @@ function renderNotice() {
 
 function renderNotifications() {
   const entries = searchNotifications(state.profiles, state.listings, new Date().toISOString());
+  const enabled = state.profiles.some(profile => profile.notifications?.daily || profile.notifications?.newMatch);
+  const empty = enabled ? 'No matching listings have been discovered since you enabled notifications.'
+    : 'Use Save search to turn on a daily digest or alerts for new matches.';
   const read = readNotifications();
   const unread = entries.filter(entry => !read.has(entry.id)).length;
   notificationsButton.textContent = unread ? 'Notifications (' + unread + ')' : 'Notifications';
@@ -96,7 +99,7 @@ function renderNotifications() {
         return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
           : title} · ${money(row.price)}${row.intent === 'rent' && row.price != null ? ' / month' : ''}</li>`;
       }).join('')}</ul>
-    </li>`).join('') + '</ul>' : '<p>No matching listings have been discovered since you enabled notifications.</p>';
+    </li>`).join('') + '</ul>' : '<p>' + empty + '</p>';
   return entries;
 }
 
