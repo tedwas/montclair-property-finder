@@ -26,7 +26,7 @@ The Essex County Sheriff’s public calendar feeds the **Essex County auction no
 
 Submit **Search live** to query the dashboard’s connected providers with the filters you entered. **Live results** shows only records from providers that responded for the current check. A saved or captured portal report cannot supply the price or status used in live results. **All matches** also shows dated captures.
 
-The private hosted site bypasses its ordinary cache for on-demand checks. A direct source check can be reused for 30 seconds. The two rentals that share a Cloudflare browser session can reuse their checks for two minutes. No additional RentCast requests are made.
+The private hosted site bypasses its ordinary cache for on-demand checks. A direct source check can be reused for 30 seconds. The two JCMLiving properties share a Cloudflare browser session. Their latest successful checks are stored so repeated on-demand searches within two minutes can reuse them. No additional RentCast requests are made.
 
 ### Portal imports
 
