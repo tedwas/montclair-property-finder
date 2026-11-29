@@ -16,6 +16,8 @@ Set `MODE=live` and `FEEDS_FILE=./feeds.json` in `.env`. Start with `feeds.examp
 
 Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales page (GSMLS) and the public rental listings from Lord Essex, Two South Willow, and Rock Properties when you have permission. This preset is used when `FEEDS_FILE` is unset. Two South Willow listings show the leasing site’s advertised starting monthly total. The brokerage can omit unit numbers, so separate records at the same address use their MLS numbers when unit numbers are unavailable.
 
+To enable browser rendering for these sources, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RUN_TOKEN` in the server environment. Use an account-scoped token with **Browser Run → Edit**. The app tries the normal fetch first and uses [Browser Run](https://developers.cloudflare.com/browser-run/quick-actions/content-endpoint/) when a permitted page fails to load or its listing data cannot be read. Explicit access denials, redirects, verification challenges, and rate-limit responses end the check. The Sources panel labels successful browser-rendered checks and keeps the original source attribution.
+
 Each JSON endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.
 
 ```json

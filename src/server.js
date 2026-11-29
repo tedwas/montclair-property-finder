@@ -122,8 +122,8 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
         await commit(next => {
           next.listings = assemble(next.listings, results.filter(source => source.rows), time);
           next.lastRefresh = time;
-          next.health = results.map(({ id, name, url, health, checkedAt, attemptedAt, rows }) => ({
-            id, name, url, health, checkedAt, attemptedAt, count: rows?.length
+          next.health = results.map(({ id, name, url, health, checkedAt, attemptedAt, rows, browserRendered }) => ({
+            id, name, url, health, checkedAt, attemptedAt, count: rows?.length, browserRendered
           }));
         });
         if (!emailEnabled) return;

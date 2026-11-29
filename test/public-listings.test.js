@@ -2,7 +2,7 @@ import { listingAddress, listingFacts, listingPrice, listingReference, listingTy
 import { propertyKey } from '../src/model.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBrokerage, parseLordEssex, publicSources, readPublicListings } from '../src/public-listings.js';
+import { parseBrokerage, parseLordEssex, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
 
 const card = (id, town = 'Montclair Twp., NJ 07042') => `
   <div id="lw${id}" class="si-listing" data-url="/property-search/detail/32/${id}/montclair/">
@@ -23,6 +23,62 @@ test('brokerage parser filters nearby towns, follows pagination and keeps separa
   assert.deepEqual(rows.map(row => [row.unit, row.price, row.beds, row.baths]),
     [['MLS 123', 450000, 2, 1.5], ['MLS 234', 450000, 2, 1.5]]);
   assert.throws(() => parseBrokerage('<h1>Sign in</h1>', source.url), /could not be read/);
+});
+
+const cloudflareAccount = '0123456789abcdef0123456789abcdef';
+const cloudflareEnv = { CLOUDFLARE_ACCOUNT_ID: cloudflareAccount, CLOUDFLARE_BROWSER_RUN_TOKEN: 'test-token' };
+const checkTime = '2026-11-29T16:00:00Z';
+
+test('Cloudflare renders just the unreadable page and the same parser reads its listings', async () => {
+  const source = publicSources[0];
+  const nextPage = source.url + '?pg=2';
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${cloudflareAccount}/browser-run/content`;
+  const calls = [];
+  const result = await refreshPublicListings(source, async (url, options) => {
+    calls.push(url);
+    if (url === source.url) {
+      assert.equal(options.headers, undefined);
+      return new Response(card('123') + '<a href="/montclair/?pg=2" rel="next"></a>');
+    }
+    if (url === nextPage) return new Response('<main id="listings"></main>');
+    assert.equal(url, endpoint);
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    assert.equal(JSON.parse(options.body).url, nextPage);
+    return Response.json({ success: true, result: card('234'), meta: { status: 200, finalUrl: nextPage } });
+  }, checkTime, cloudflareEnv);
+  assert.deepEqual(calls, [source.url, nextPage, endpoint]);
+  assert.deepEqual(result.rows.map(row => row.unit), ['MLS 123', 'MLS 234']);
+  assert.equal(result.browserRendered, true);
+});
+
+test('direct results, access restrictions and missing credentials do not call Cloudflare', async () => {
+  const source = publicSources[0];
+  const direct = response => async url => {
+    assert.equal(url, source.url);
+    return response;
+  };
+  const empty = await refreshPublicListings(source, direct(new Response('<span>0 Properties</span>')),
+    checkTime, cloudflareEnv);
+  assert.deepEqual(empty, { rows: [], browserRendered: false });
+  for (const status of [302, 401, 403, 429]) {
+    await assert.rejects(refreshPublicListings(source, direct(new Response(null, { status })),
+      checkTime, cloudflareEnv), new RegExp('HTTP ' + status));
+  }
+  await assert.rejects(refreshPublicListings(source, direct(new Response('<title>Just a moment...</title>')),
+    checkTime, cloudflareEnv), /browser verification/);
+  await assert.rejects(refreshPublicListings(source, direct(new Response('<main></main>')), checkTime, {}),
+    /could not be read/);
+});
+
+test('Cloudflare results from a different destination or failed target do not become live listings', async () => {
+  const source = publicSources[0];
+  for (const meta of [{ status: 403 }, { finalUrl: 'https://other.example/' }]) {
+    await assert.rejects(refreshPublicListings(source, async url => url === source.url
+      ? new Response('<main></main>')
+      : Response.json({ success: true, result: card('123'), meta }), checkTime, cloudflareEnv),
+    /did not return the requested listing page/);
+  }
 });
 
 test('property manager availability keeps opening ID and infers the year across December', () => {

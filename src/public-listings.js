@@ -192,21 +192,78 @@ export function parseAppFolioRentals(html, url, checkedAt) {
   return rows;
 }
 
-export async function readPublicListings(feed, request, checkedAt) {
-  const read = async url => {
-    const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error('Source returned HTTP ' + response.status);
-    return response.text();
+function cloudflareRenderer(env, request) {
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  const token = env.CLOUDFLARE_BROWSER_RUN_TOKEN;
+  if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !token) return null;
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/browser-run/content`;
+
+  return async url => {
+    const response = await request(endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, gotoOptions: { waitUntil: 'load', timeout: 15000 } })
+    });
+    if (!response.ok) throw new Error('Cloudflare Browser Run returned HTTP ' + response.status);
+    const { success, result, meta } = await response.json();
+    if (!success || typeof result !== 'string' || !result.trim()
+        || (meta?.status != null && (meta.status < 200 || meta.status >= 300))
+        || (meta?.finalUrl && new URL(meta.finalUrl).href !== url)) {
+      throw new Error('Cloudflare Browser Run did not return the requested listing page');
+    }
+    return result;
   };
-  if (feed.format === 'lord-essex') return parseLordEssex(await read(feed.url), checkedAt);
-  if (feed.format === 'appfolio') return parseAppFolioRentals(await read(feed.url), feed.url, checkedAt);
+}
+
+export async function refreshPublicListings(feed, request, checkedAt, env) {
+  let browserRendered = false;
+  const configured = publicSources.some(source => source.url === feed.url && source.format === feed.format);
+  const render = configured ? cloudflareRenderer(env, request) : null;
+  const rows = await readPublicListings(feed, request, checkedAt, render && (async url => {
+    if (new URL(url).origin !== new URL(feed.url).origin) throw new Error('Unexpected listing page origin');
+    const html = await render(url);
+    browserRendered = true;
+    return html;
+  }));
+  return { rows, browserRendered };
+}
+
+export async function readPublicListings(feed, request, checkedAt, render = null) {
+  const read = async (url, parse) => {
+    // Inspect redirects and access responses before deciding whether to render the page.
+    let response;
+    try {
+      response = await request(url, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+    } catch (error) {
+      if (!render) throw error;
+      return parse(await render(url));
+    }
+    if (!response.ok && (!render || response.status < 500)) {
+      throw new Error('Source returned HTTP ' + response.status);
+    }
+    const html = await response.text();
+    if (/(?:<title>\s*(?:Just a moment|Access denied)\b|id="challenge-form")/i.test(html)) {
+      throw new Error('Source requires browser verification');
+    }
+    try {
+      if (!response.ok) throw new Error('Source returned HTTP ' + response.status);
+      return parse(html);
+    } catch (error) {
+      if (!render) throw error;
+      return parse(await render(url));
+    }
+  };
+  if (feed.format === 'lord-essex') return read(feed.url, html => parseLordEssex(html, checkedAt));
+  if (feed.format === 'appfolio') return read(feed.url, html => parseAppFolioRentals(html, feed.url, checkedAt));
   if (feed.format === 'bozzuto') {
-    const plans = twoSouthWillowPlans(await read(feed.url), feed.url);
+    const plans = await read(feed.url, html => twoSouthWillowPlans(html, feed.url));
     if (plans.length > 24) throw new Error('Two South Willow floor-plan count exceeded refresh limit');
     const units = new Map();
     for (let index = 0; index < plans.length; index += 4) {
-      const lists = await Promise.all(plans.slice(index, index + 4).map(async url =>
-        parseTwoSouthWillowUnits(await read(url), url, checkedAt)));
+      const lists = await Promise.all(plans.slice(index, index + 4).map(url =>
+        read(url, html => parseTwoSouthWillowUnits(html, url, checkedAt))));
       for (const row of lists.flat()) units.set(row.unit, row);
     }
     return [...units.values()];
@@ -214,7 +271,7 @@ export async function readPublicListings(feed, request, checkedAt) {
   const rows = new Map();
   let url = feed.url;
   for (let page = 0; url && page < 5; page++) {
-    const { records, next } = parseBrokerage(await read(url), url);
+    const { records, next } = await read(url, html => parseBrokerage(html, url));
     for (const row of records) rows.set(row.url, row);
     url = next;
   }

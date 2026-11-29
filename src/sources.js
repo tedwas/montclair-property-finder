@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { readPublicListings, publicSources } from './public-listings.js';
+import { refreshPublicListings, publicSources } from './public-listings.js';
 import { propertyKey, statuses } from './model.js';
 
 export const catalog = [
@@ -104,8 +104,8 @@ export async function refreshFeeds(feeds, now, request = fetch) {
   return Promise.all(feeds.map(async feed => {
     try {
       if (feed.format) {
-        const rows = normalizeRows(await readPublicListings(feed, request, now));
-        return { ...feed, rows, checkedAt: now, health: 'Connected' };
+        const { rows, browserRendered } = await refreshPublicListings(feed, request, now, process.env);
+        return { ...feed, rows: normalizeRows(rows), browserRendered, checkedAt: now, health: 'Connected' };
       }
       const token = feed.tokenEnv && process.env[feed.tokenEnv];
       if (feed.tokenEnv && !token) throw new Error('Missing feed credential');
