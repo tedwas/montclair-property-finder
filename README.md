@@ -12,7 +12,9 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Open **28 Marion Rd** to se
 
 Set `MODE=live` and `FEEDS_FILE=./feeds.json` in `.env`. Start with `feeds.example.json` and supply complete, authorized JSON feeds. If a provider has a different schema, translate it upstream or add a connector in `src/sources.js`. The checked-in example endpoints are placeholders. Zillow prohibits automated listing queries under its standard terms. NJMLS offers an IDX feed subject to its agreement. [Zillow terms](https://www.zillow.com/corporate/terms-of-use/) · [NJMLS IDX](https://www.newjerseymls.com/services/internet-data-exchange-idx/)
 
-Each endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.
+Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales page (GSMLS) and the Lord Essex property manager’s openings page when you have permission. This preset is used when `FEEDS_FILE` is unset. It covers those two sources. The brokerage can omit unit numbers, so separate records at the same address use their MLS numbers when unit numbers are unavailable.
+
+Each JSON endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.
 
 ```json
 [

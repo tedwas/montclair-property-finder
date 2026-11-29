@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { readPublicListings, publicSources } from './public-listings.js';
 import { propertyKey, statuses } from './model.js';
 
 export const catalog = [
@@ -68,7 +69,7 @@ export function normalizeRows(payload) {
 }
 
 export async function loadFeeds(path) {
-  if (!path) return [];
+  if (!path) return process.env.PUBLIC_MONTCLAIR_SOURCES === '1' ? publicSources : [];
   const feeds = JSON.parse(await readFile(path, 'utf8'));
   if (!Array.isArray(feeds) || new Set(feeds.map(feed => feed.id)).size !== feeds.length) {
     throw new Error('Feed configuration needs an array with unique IDs');
@@ -76,6 +77,9 @@ export async function loadFeeds(path) {
   for (const feed of feeds) {
     if (!feed.id || !feed.name || !feed.origin) throw new Error('Each feed needs an id, name and origin');
     httpsUrl(feed.url);
+    if (feed.format && !publicSources.some(source => source.format === feed.format && source.url === feed.url)) {
+      throw new Error('Unknown public listing connector or URL');
+    }
   }
   return feeds;
 }
@@ -83,6 +87,10 @@ export async function loadFeeds(path) {
 export async function refreshFeeds(feeds, now, request = fetch) {
   return Promise.all(feeds.map(async feed => {
     try {
+      if (feed.format) {
+        const rows = normalizeRows(await readPublicListings(feed, request, now));
+        return { ...feed, rows, checkedAt: now, health: 'Connected' };
+      }
       const token = feed.tokenEnv && process.env[feed.tokenEnv];
       if (feed.tokenEnv && !token) throw new Error('Missing feed credential');
       const response = await request(feed.url, {
