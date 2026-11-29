@@ -52,6 +52,7 @@
           </fieldset>
           <button class="primary" type="submit">Apply filters</button>
           <button class="quiet" type="button" id="save-search">Save search</button>
+          <p id="search-feedback" class="muted" role="status"></p>
         </form>
       </aside>
       <section class="results" aria-labelledby="results-title">
@@ -91,12 +92,16 @@
         <label class="check"><input name="notifyDaily" type="checkbox"> Daily digest of new matches</label>
         <label class="check"><input name="notifyNewMatch" type="checkbox"> Alert me to new matches</label>
         <p class="muted">Checks on open and about every 15 minutes while the dashboard is active.</p>
+        <button type="button" class="quiet small preview-button" id="preview-alerts" aria-controls="alerts-example" aria-expanded="false">Preview notifications</button>
+        <div id="alerts-example" class="delivery-example" hidden></div>
       </fieldset>
       <fieldset class="email-options">
         <legend>Email delivery</legend>
-        <span id="email-delivery-status" class="delivery-status">Setup required</span>
+        <span id="email-delivery-status" class="delivery-status">Demo mode</span>
         <label>New-match digest<select name="frequency" aria-describedby="email-note" disabled><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
-        <p id="email-note">Email digests require a connected sender and scheduled delivery.</p>
+        <p id="email-note">Save a demo cadence and preview a digest. No emails are sent.</p>
+        <button type="button" class="quiet small preview-button" id="preview-email" aria-controls="email-example" aria-expanded="false">Preview email</button>
+        <div id="email-example" class="delivery-example" hidden></div>
       </fieldset>
       <p id="profile-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit" class="primary">Save search</button><button type="button" id="remove-profile" class="quiet">Delete search</button></div>

@@ -99,6 +99,7 @@ test('API persists searches, saved listings and viewed state, and retries a dige
     return response.json();
   };
   await api('preferences', { action: 'profile', profile: { name: 'Buy', query: { intent: 'buy' }, frequency: 'daily', notifications: { daily: true, newMatch: true } } });
+  await api('preferences', { action: 'profile', profile: { name: 'Demo only', query: { intent: 'buy' }, previewFrequency: 'twice-weekly' } });
   await api('refresh', {});
   const id = propertyKey(base);
   await api('preferences', { action: 'seen', id });
@@ -109,6 +110,8 @@ test('API persists searches, saved listings and viewed state, and retries a dige
   assert.equal(snapshot.seen[id], date(24));
   assert.deepEqual(snapshot.saved, [id]);
   assert.equal(snapshot.profiles[0].name, 'Buy');
+  assert.equal(snapshot.profiles[1].previewFrequency, 'twice-weekly');
+  assert.equal(snapshot.profiles[1].frequency, null);
   assert.deepEqual(snapshot.profiles[0].notifications, { daily: date(24), newMatch: date(24) });
   assert.equal(emails.length, 2);
   assert.deepEqual(emails[0], emails[1]);
@@ -121,4 +124,6 @@ test('API persists searches, saved listings and viewed state, and retries a dige
   assert.equal(emails.length, 3);
   assert.match(emails[2].text, /110 Sample Ave · \$825,000 · 3 beds · 2 baths/);
   assert.doesNotMatch(emails[2].text, /28 Marion/);
+  assert.match(emails[2].html, /Daily digest · 1 new match/);
+  assert.match(emails[2].html, /110 Sample Ave/);
 });
