@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { listingAddress, listingFacts, listingPrice, listingReference } from '../public/listing-format.js';
 import { matches } from '../public/matching.js';
 
 const day = 86400000;
@@ -12,10 +13,9 @@ export function nextDigest(profile, listings, now) {
   const rows = listings.filter(row => matches(row, profile.query) && (!last || row.firstSeen > last));
   if (!rows.length) return null;
   const text = rows.toSorted((a, b) => b.firstSeen.localeCompare(a.firstSeen)).map(row => {
-    const address = row.address + (row.unit ? ', Unit ' + row.unit : '');
-    const price = row.price == null ? 'Price unavailable' : '$' + row.price.toLocaleString('en-US');
-    return [address + ' · ' + price + ' · ' + row.status,
-      ...row.sources.map(source => source.name + ' — ' + source.url)].join('\n');
+    const address = listingAddress(row);
+    return [[address, listingPrice(row.price, row.intent), listingFacts(row), listingReference(row), row.status]
+      .filter(Boolean).join(' · '), ...row.sources.map(source => source.name + ' — ' + source.url)].join('\n');
   }).join('\n\n');
   return {
     id: randomUUID(), through: now, subject: 'New Montclair matches for ' + profile.name,

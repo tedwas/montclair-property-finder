@@ -1,4 +1,5 @@
 import { searchNotifications } from '/notifications.js';
+import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
 import { matches } from '/matching.js';
 
 const $ = selector => document.querySelector(selector);
@@ -28,12 +29,13 @@ function readNotifications() {
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-const money = value => value == null ? 'Price unavailable' : '$' + value.toLocaleString('en-US');
-const date = value => value ? new Intl.DateTimeFormat('en-US', {
+const calendar = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York'
-}).format(new Date(value)) : '—';
-const address = row => row.address + (row.unit
-  ? (/^(MLS |Opening )/.test(row.unit) ? ' · ' : ', Unit ') + row.unit : '');
+});
+const date = value => {
+  const time = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T12:00:00Z' : value);
+  return Number.isFinite(time) ? calendar.format(time) : '—';
+};
 const numeric = ['minPrice', 'maxPrice', 'beds', 'baths'];
 const checkboxes = ['pets', 'parking'];
 
@@ -96,8 +98,9 @@ function renderNotifications() {
       <ul>${entry.rows.map(row => {
         const url = row.sources.find(source => source.url)?.url;
         const title = escape(address(row));
+        const reference = listingReference(row);
         return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
-          : title} · ${money(row.price)}${row.intent === 'rent' && row.price != null ? ' / month' : ''}</li>`;
+          : title} · ${listingPrice(row.price, row.intent)}${reference ? ' · ' + reference : ''}</li>`;
       }).join('')}</ul>
     </li>`).join('') + '</ul>' : '<p>' + empty + '</p>';
   return entries;
@@ -117,17 +120,19 @@ function renderListings() {
   $('#listings').innerHTML = rows.map(row => {
     const seen = state.seen[row.id];
     const saved = state.saved.includes(row.id);
-    const facts = [[row.beds, row.beds === 1 ? 'bed' : 'beds'], [row.baths, row.baths === 1 ? 'bath' : 'baths'], [row.sqft?.toLocaleString('en-US'), 'sq ft']]
-      .filter(([value]) => value != null).map(([value, label]) => escape(value) + ' ' + label).join(' · ');
+    const facts = listingFacts(row);
+    const type = listingType(row.propertyType);
+    const reference = listingReference(row);
     const latest = row.changes.at(-1);
     return `<article class="listing">
       ${row.photo ? `<img class="listing-photo" src="${escape(row.photo)}" alt="" loading="lazy">` : ''}
       <div class="listing-copy">
-        <div class="listing-meta"><span>${escape(row.neighborhood ?? 'Montclair')}${row.propertyType ? ' · ' + escape(row.propertyType) : ''}</span>
+        <div class="listing-meta"><span>${escape(row.neighborhood ?? 'Montclair')}${type ? ' · ' + escape(type) : ''}</span>
           <span class="pill ${row.status === 'Status conflict' ? 'conflict' : ''}">${escape(row.status)}</span></div>
         <h3><button class="address" data-open="${escape(row.id)}">${escape(address(row))}</button></h3>
-        <div class="price">${money(row.price)}${row.intent === 'rent' && row.price != null ? '<small> / month</small>' : ''}</div>
+        <div class="price">${listingPrice(row.price, row.intent)}</div>
         ${facts ? `<p class="facts">${facts}</p>` : ''}
+        ${reference ? `<p class="facts">${reference}</p>` : ''}
         ${latest ? `<p class="change">${escape(latest.type)} · ${date(latest.date)}</p>` : ''}
         <footer><span>${row.available ? row.sources.length + (row.sources.length === 1 ? ' source' : ' sources') : 'No current source reports'} · ${seen ? 'Viewed' : 'Unviewed'}</span>
           <button class="quiet small" data-save="${escape(row.id)}" aria-pressed="${saved}">${saved ? 'Saved' : 'Save listing'}</button>
@@ -139,12 +144,14 @@ function renderListings() {
 
 function renderDetails(row) {
   $('#details-title').textContent = address(row);
+  const facts = listingFacts(row);
   const data = [
+    ['Property type', listingType(row.propertyType)], ['Listing reference', listingReference(row)],
     ['Neighborhood', row.neighborhood], ['Nearest station', row.station],
     ['Approximate train time to NYC', row.commuteMinutes == null ? null : row.commuteMinutes + ' minutes'],
-    ['School zone', row.schoolZone], ['Tax assessment', row.assessment == null ? null : money(row.assessment)],
+    ['School zone', row.schoolZone], ['Tax assessment', row.assessment == null ? null : listingPrice(row.assessment)],
     ['Block / lot', [row.block, row.lot].filter(Boolean).join(' / ')], ['Pet policy', row.petPolicy],
-    ['Parking', row.parking == null ? null : row.parking ? 'Available' : 'Unavailable'], ['Available from', row.availableBy]
+    ['Parking', row.parking == null ? null : row.parking ? 'Available' : 'Unavailable'], ['Available from', row.availableBy ? date(row.availableBy) : null]
   ].filter(([, value]) => value);
   const reports = row.sources.map(report => `<li><strong>${report.url
     ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
@@ -152,14 +159,15 @@ function renderDetails(row) {
     <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${date(report.checkedAt)}</span>
     <span>Underlying feed: ${escape(report.origin)}${state.health.find(source => source.id === report.id)?.health === 'Unavailable' ? ' · Feed unavailable on latest refresh' : ''}</span></li>`).join('');
   $('#details-content').innerHTML = `
-    <p><strong>${money(row.price)}${row.intent === 'rent' && row.price != null ? ' / month' : ''}</strong> · ${escape(row.status)}</p>
+    <p><strong>${listingPrice(row.price, row.intent)}</strong> · ${escape(row.status)}</p>
+    ${facts ? `<p class="facts">${facts}</p>` : ''}
     <p class="muted">First seen ${date(row.firstSeen)} · Last checked ${date(row.lastChecked)}</p>
     ${data.length ? `<dl>${data.map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}
     <h3>Source reports</h3>
     <ul class="report-list">${reports || '<li>No current source reports.</li>'}</ul>
     <h3>Change history</h3>
     <ul class="report-list">${row.changes.toReversed().map(change => `<li><strong>${escape(change.type)}</strong>
-      <span>${escape(typeof change.from === 'number' ? money(change.from) : change.from)} to ${escape(typeof change.to === 'number' ? money(change.to) : change.to)}</span>
+      <span>${escape(typeof change.from === 'number' ? listingPrice(change.from, row.intent) : change.from)} to ${escape(typeof change.to === 'number' ? listingPrice(change.to, row.intent) : change.to)}</span>
       <span>${date(change.date)} · ${escape(change.source)}</span></li>`).join('') || '<li>No recorded changes.</li>'}</ul>`;
 }
 
