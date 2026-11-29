@@ -98,7 +98,7 @@ test('API persists searches, saved listings and viewed state, and retries a dige
     assert.equal(response.status, 200);
     return response.json();
   };
-  await api('preferences', { action: 'profile', profile: { name: 'Buy', query: { intent: 'buy' }, frequency: 'daily' } });
+  await api('preferences', { action: 'profile', profile: { name: 'Buy', query: { intent: 'buy' }, frequency: 'daily', notifications: { daily: true, newMatch: true } } });
   await api('refresh', {});
   const id = propertyKey(base);
   await api('preferences', { action: 'seen', id });
@@ -109,6 +109,7 @@ test('API persists searches, saved listings and viewed state, and retries a dige
   assert.equal(snapshot.seen[id], date(24));
   assert.deepEqual(snapshot.saved, [id]);
   assert.equal(snapshot.profiles[0].name, 'Buy');
+  assert.deepEqual(snapshot.profiles[0].notifications, { daily: date(24), newMatch: date(24) });
   assert.equal(emails.length, 2);
   assert.deepEqual(emails[0], emails[1]);
   clock = date(26);

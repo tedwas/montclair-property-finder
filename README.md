@@ -49,6 +49,10 @@ Listings are grouped by buy/rent intent, street address, and unit. For syndicate
 
 Live feeds are refreshed at startup, every 12 hours while the process runs, and on demand. Source coverage shows configured feed health alongside the research list, including manual and inaccessible sources. The app does not automatically derive school, station, or assessment data, or harvest local leads. Price and neighborhood filters use the fields supplied by the feeds.
 
+## Saved-search notifications
+
+In **Save search**, enable **Daily digest of new matches**, **Alert me to new matches**, or both. The **Notifications** panel shows matching listings first observed after you enabled the option. Daily digests group matches by completed New York calendar day, and new-match alerts show each listing separately. The panel shows up to 14 days of matches. An open, active dashboard checks about every 15 minutes while any saved search has notifications enabled. The hosted panel and its saved searches are browser-local. These options use the dashboard and do not send email or run when the dashboard is closed.
+
 ## Email digests
 
 Set `RESEND_API_KEY`, `DIGEST_FROM` (verified sender), and `DIGEST_TO` (the instance owner’s address) in `.env`, then turn on delivery for a saved search. Daily and twice-weekly cadences use elapsed intervals of 24 and 84 hours. The first digest contains matches available at the time of sending. Later digests are limited to matches first seen after the last successful delivery. Email is reserved for new matches. Listing changes appear in the dashboard.

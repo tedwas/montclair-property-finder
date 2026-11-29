@@ -12,7 +12,7 @@
   <header class="top">
     <div class="wrap top-content">
       <a class="brand" href="/" aria-label="Montclair Property Finder home"><span class="mark" aria-hidden="true">M</span><span class="wordmark">Montclair <span>Property Finder</span></span></a>
-      <div class="top-actions"><button type="button" id="sources-button" class="plain">Sources</button><button type="button" id="refresh" class="quiet" hidden>Refresh listings</button></div>
+      <div class="top-actions"><button type="button" id="notifications-button" class="quiet">Notifications</button><button type="button" id="sources-button" class="plain">Sources</button><button type="button" id="refresh" class="quiet" hidden>Refresh listings</button></div>
     </div>
   </header>
   <main class="wrap">
@@ -77,12 +77,23 @@
     <div class="dialog-head"><h2 id="sources-title">Source coverage</h2><button data-close aria-label="Close source coverage">×</button></div>
     <div id="sources-content"></div>
   </dialog>
+  <dialog id="notifications-dialog" aria-labelledby="notifications-title">
+    <div class="dialog-head"><h2 id="notifications-title">Search notifications</h2><button data-close aria-label="Close notifications">×</button></div>
+    <p id="notifications-note" class="muted">New matches and daily digests from your saved searches appear here.</p>
+    <button type="button" id="notifications-read" class="quiet small" hidden>Mark all as read</button>
+    <div id="notifications-content"></div>
+  </dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title">
     <div class="dialog-head"><h2 id="profile-title">Save search</h2><button data-close aria-label="Close search settings">×</button></div>
     <form id="profile-form">
       <label>Search name<input name="name" maxlength="80" required></label>
-      <label>Email digest<select name="frequency"><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
-      <p id="email-note"></p>
+      <fieldset class="notification-options"><legend>In-app notifications</legend>
+        <label class="check"><input name="notifyDaily" type="checkbox"> Daily digest of new matches</label>
+        <label class="check"><input name="notifyNewMatch" type="checkbox"> Alert me to new matches</label>
+        <p class="muted">Checks on open and about every 15 minutes while the dashboard is active.</p>
+      </fieldset>
+      <label id="digest-email-field" hidden>Email digest<select name="frequency"><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
+      <p id="email-note" hidden></p>
       <p id="profile-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit" class="primary">Save search</button><button type="button" id="remove-profile" class="quiet">Delete search</button></div>
     </form>

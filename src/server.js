@@ -6,10 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { demoListings } from './demo.js';
 import { assemble } from './model.js';
 import { catalog, loadFeeds, refreshFeeds } from './sources.js';
+import { notificationSettings } from '../public/notifications.js';
 import { nextDigest, sendDigest } from './digests.js';
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
   ['/matching.js', ['matching.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
@@ -191,6 +193,10 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
           const profile = validateProfile(input.profile, emailEnabled);
           const current = state.profiles.find(row => row.id === input.id);
           if (input.id && !current) throw new Error('Search unavailable');
+          const requested = input.profile.notifications ?? {
+            daily: Boolean(current?.notifications?.daily), newMatch: Boolean(current?.notifications?.newMatch)
+          };
+          profile.notifications = notificationSettings(current, profile.query, requested, now());
           await commit(next => {
             if (!current) {
               next.profiles.push({ ...profile, id: randomUUID() });
