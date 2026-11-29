@@ -1,0 +1,9 @@
+[
+  {
+    "id": "brokerage",
+    "name": "Example brokerage",
+    "origin": "Example brokerage direct feed",
+    "url": "https://feed.example.com/montclair.json",
+    "tokenEnv": "FEED_TOKEN"
+  }
+]

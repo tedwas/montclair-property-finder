@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { assemble, propertyKey, statusOf } from '../src/model.js';
+import { demoListings } from '../src/demo.js';
+import { normalizeRows, refreshFeeds } from '../src/sources.js';
+import { createApp } from '../src/server.js';
+import { matches } from '../public/matching.js';
+
+const date = day => `2026-11-${day}T15:00:00.000Z`;
+const base = { city: 'Montclair', state: 'NJ', address: '28 Marion Rd', intent: 'buy',
+  url: 'https://feed.example.com/28', status: 'Active', price: 825000, beds: 3, baths: 2 };
+const batch = (id, rows, origin = id) => ({ id, name: id, origin, rows });
+
+test('groups address abbreviations but preserves units and buy/rent intent', () => {
+  const key = (address, unit, intent = 'buy') => propertyKey({ address, unit, intent });
+  assert.equal(key('28 Marion Road #2'), key('28 Marion Rd.', '2'));
+  assert.notEqual(key('28 Marion Rd.', '1'), key('28 Marion Rd.', '2'));
+  assert.notEqual(key('28 Marion Rd.', '2', 'rent'), key('28 Marion Rd.', '2'));
+  assert.equal(key('15 South Example Avenue'), key('15 S Example Ave'));
+});
+
+test('demo deduplicates Marion Road and exposes both dated, conflicting statuses', () => {
+  const marion = demoListings(date(28)).filter(row => row.address.startsWith('28 Marion'));
+  assert.equal(marion.length, 1);
+  assert.equal(marion[0].status, 'Status conflict');
+  assert.deepEqual(marion[0].sources.map(row => [row.status, row.reportedAt]),
+    [['Active', date(24)], ['Pending', date(28)]]);
+});
+
+test('syndicated reports cannot confirm on their own and disagreement is always flagged', () => {
+  const report = (status, origin) => ({ status, origin });
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'GSMLS')]), 'Status unconfirmed');
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'NJMLS')]), 'Active');
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Pending', 'GSMLS')]), 'Status conflict');
+  assert.equal(statusOf([report(null, 'GSMLS')]), 'Status unavailable');
+});
+
+test('tracks price and market changes, preserving observations through source failures', () => {
+  const initial = assemble([], [batch('A', [{ ...base, status: 'Pending' }]), batch('B', [base])], date(24));
+  const changed = assemble(initial, [batch('A', [{ ...base, price: 790000 }])], date(25));
+  assert.deepEqual(changed[0].changes.map(change => [change.type, change.date]),
+    [['Price drop', date(25)], ['Back on market', date(25)]]);
+  assert.equal(changed[0].sources.length, 2);
+  const missing = assemble(changed, [batch('A', []), batch('B', [])], date(25));
+  assert.equal(missing[0].available, false);
+  assert.equal(matches(missing[0], {}), false);
+  assert.equal(missing[0].firstSeen, date(24));
+  assert.equal(missing[0].changes.length, 2);
+});
+
+test('filters on price, beds, availability, parking, and explicitly allowed pets', () => {
+  const row = { available: true, price: 3000, beds: 2, parking: true, petsAllowed: true,
+    neighborhood: 'Upper Montclair', availableBy: '2026-11-29' };
+  assert.equal(matches(row, { minPrice: 2500, maxPrice: 3200, beds: 2, availableBy: '2026-12-02',
+    pets: true, parking: true, neighborhood: 'upper montclair' }), true);
+  assert.equal(matches(row, { availableBy: '2026-11-28' }), false);
+  assert.equal(matches({ ...row, petsAllowed: null }, { pets: true }), false);
+  assert.equal(matches({ ...row, price: null }, { maxPrice: 3200 }), false);
+});
+
+test('feed normalization rejects unsupported URLs, filters geography and isolates a failing provider', async () => {
+  assert.throws(() => normalizeRows([{ ...base, url: 'javascript:void(0)' }]), /HTTPS/);
+  const result = normalizeRows([{ ...base, city: 'Clifton' }, { ...base, city: 'Upper Montclair', address: '8 Sample St Apt 2' }]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].address, '8 Sample St');
+  assert.equal(result[0].unit, '2');
+  const feeds = ['up', 'down'].map(id => ({ id, name: id, origin: id, url: 'https://example.com/' + id }));
+  const results = await refreshFeeds(feeds, date(25), async url => url.endsWith('/up')
+    ? Response.json([base]) : new Response('', { status: 403 }));
+  assert.equal(results[0].rows.length, 1);
+  assert.equal(results[1].health, 'Unavailable');
+});
+
+test('API persists searches, saved listings and viewed state, and retries a digest with the same key', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'montclair-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let clock = date(24);
+  let rows = [base];
+  const emails = [];
+  const options = { mode: 'live', dataPath: join(dir, 'live.json'), now: () => clock,
+    feeds: [{ id: 'test', name: 'Test feed', origin: 'Test MLS', url: 'https://feed.example.com' }],
+    email: { key: 'test', from: 'sender@example.com', to: 'owner@example.com' },
+    request: async (url, init) => {
+      if (!url.includes('resend.com')) return Response.json(rows);
+      emails.push({ key: init.headers['Idempotency-Key'], ...JSON.parse(init.body) });
+      return new Response('', { status: emails.length === 1 ? 503 : 200 });
+    } };
+  const app = await createApp(options);
+  await new Promise((resolve, reject) => app.server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  t.after(() => app.server.close());
+  const api = async (path, data) => {
+    const response = await fetch('http://127.0.0.1:' + app.server.address().port + '/api/' + path,
+      data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {});
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  await api('preferences', { action: 'profile', profile: { name: 'Buy', query: { intent: 'buy' }, frequency: 'daily' } });
+  await api('refresh', {});
+  const id = propertyKey(base);
+  await api('preferences', { action: 'seen', id });
+  await api('preferences', { action: 'save', id });
+  const restarted = await createApp(options);
+  clock = '2026-11-24T18:00:00.000Z';
+  let snapshot = await restarted.refresh();
+  assert.equal(snapshot.seen[id], date(24));
+  assert.deepEqual(snapshot.saved, [id]);
+  assert.equal(snapshot.profiles[0].name, 'Buy');
+  assert.equal(emails.length, 2);
+  assert.deepEqual(emails[0], emails[1]);
+  clock = date(26);
+  snapshot = await restarted.refresh();
+  assert.equal(snapshot.profiles[0].deliveryPending, false);
+  assert.equal(emails.length, 2);
+  rows = [...rows, { ...base, address: '110 Sample Avenue' }];
+  await restarted.refresh();
+  assert.equal(emails.length, 3);
+  assert.match(emails[2].text, /110 Sample Avenue/);
+  assert.doesNotMatch(emails[2].text, /28 Marion/);
+});

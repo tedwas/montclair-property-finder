@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A neighborhood-first listing dashboard for Montclair, New Jersey.">
+  <title>Montclair Property Finder</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-content">
+      <a class="brand" href="/" aria-label="Montclair Property Finder home"><span class="mark" aria-hidden="true">M</span> Montclair Property Finder</a>
+      <div class="top-actions"><button type="button" id="sources-button" class="plain">Sources</button><button type="button" id="refresh" class="quiet" hidden>Refresh listings</button></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-text">
+        <p class="kicker">Montclair, New Jersey</p>
+        <h1 id="title">Find your place<br>in Montclair.</h1>
+        <p>Track places to buy or rent, from first listing to the latest price or status change.</p>
+      </div>
+      <figure><img src="/montclair.jpg" alt="Illustration of a shingled house framed by autumn trees"><figcaption>Illustrative image</figcaption></figure>
+    </section>
+    <div class="notice" id="notice" role="status">Loading the dashboard…</div>
+    <div class="dashboard">
+      <aside>
+        <form id="search">
+          <h2>Search criteria</h2>
+          <label for="profile-picker">Saved search</label>
+          <select id="profile-picker"><option value="">New search</option></select>
+          <label>Listing type<select name="intent"><option value="">Buy or rent</option><option value="buy">Buy</option><option value="rent">Rent</option></select></label>
+          <div class="pair">
+            <label>Min price<input name="minPrice" type="number" min="0" placeholder="Any"></label>
+            <label>Max price<input name="maxPrice" type="number" min="0" placeholder="Any"></label>
+            <label>Min beds<input name="beds" type="number" min="0" step="1" placeholder="Any"></label>
+            <label>Min baths<input name="baths" type="number" min="0" step=".5" placeholder="Any"></label>
+          </div>
+          <label>Neighborhood<input name="neighborhood" list="neighborhoods" placeholder="Any neighborhood"></label>
+          <datalist id="neighborhoods"><option>Upper Montclair</option><option>Montclair Center</option><option>Watchung Plaza</option><option>Walnut Street</option><option>South End</option><option>Montclair Heights</option></datalist>
+          <label>Property type<input name="propertyType" list="types" placeholder="Any type"></label>
+          <datalist id="types"><option>Single-family</option><option>Condo</option><option>Townhouse</option><option>Apartment</option><option>Multi-family</option></datalist>
+          <label>Available by<input type="date" name="availableBy"></label>
+          <fieldset><legend>Must have</legend>
+            <label class="check"><input name="pets" type="checkbox"> Pets allowed</label>
+            <label class="check"><input name="parking" type="checkbox"> Parking</label>
+          </fieldset>
+          <button class="primary" type="submit">Apply filters</button>
+          <button class="quiet" type="button" id="save-search">Save search</button>
+        </form>
+      </aside>
+      <section class="results" aria-labelledby="results-title">
+        <h2 id="results-title">Matching listings</h2>
+        <div class="results-controls">
+          <div class="tabs" aria-label="Listing view">
+            <button data-filter="all" aria-pressed="true">All matches</button>
+            <button data-filter="new" aria-pressed="false">New since last visit</button>
+            <button data-filter="saved" aria-pressed="false">Saved</button>
+          </div>
+          <label class="sort"><span>Sort</span><select id="sort" aria-label="Sort listings"><option value="latest">Newest first</option><option value="price">Lowest price</option></select></label>
+        </div>
+        <p id="count" aria-live="polite"></p>
+        <div id="listings"></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="details-dialog" aria-labelledby="details-title">
+    <div class="dialog-head"><h2 id="details-title"></h2><button data-close aria-label="Close listing details">×</button></div>
+    <div id="details-content"></div>
+  </dialog>
+  <dialog id="sources-dialog" aria-labelledby="sources-title">
+    <div class="dialog-head"><h2 id="sources-title">Source coverage</h2><button data-close aria-label="Close source coverage">×</button></div>
+    <div id="sources-content"></div>
+  </dialog>
+  <dialog id="profile-dialog" aria-labelledby="profile-title">
+    <div class="dialog-head"><h2 id="profile-title">Save search</h2><button data-close aria-label="Close search settings">×</button></div>
+    <form id="profile-form">
+      <label>Search name<input name="name" maxlength="80" required></label>
+      <label>Email digest<select name="frequency"><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
+      <p id="email-note"></p>
+      <p id="profile-error" role="alert"></p>
+      <div class="dialog-actions"><button type="submit" class="primary">Save search</button><button type="button" id="remove-profile" class="quiet">Delete search</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
