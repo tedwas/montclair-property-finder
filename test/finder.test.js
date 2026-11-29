@@ -119,6 +119,6 @@ test('API persists searches, saved listings and viewed state, and retries a dige
   rows = [...rows, { ...base, address: '110 Sample Avenue' }];
   await restarted.refresh();
   assert.equal(emails.length, 3);
-  assert.match(emails[2].text, /110 Sample Avenue/);
+  assert.match(emails[2].text, /110 Sample Ave · \$825,000 · 3 beds · 2 baths/);
   assert.doesNotMatch(emails[2].text, /28 Marion/);
 });
