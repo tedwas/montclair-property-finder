@@ -1,5 +1,6 @@
 import { searchNotifications } from '/notifications.js';
 import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
+import { digestTemplate } from '/digest-template.js';
 import { matches } from '/matching.js';
 
 const $ = selector => document.querySelector(selector);
@@ -82,6 +83,20 @@ function renderNotice() {
   $('#refresh').hidden = state.mode === 'demo';
 }
 
+function notificationItem(entry, unread = false) {
+  return `<div class="notification">
+    <h3>${entry.type === 'daily' ? 'Daily digest' : 'New match'} · ${escape(entry.search)}</h3>
+    <p class="muted">${date(entry.date)}${unread ? ' · <span class="unread">Unread</span>' : ''}</p>
+    <ul>${entry.rows.map(row => {
+      const url = row.sources.find(source => source.url)?.url;
+      const title = escape(address(row));
+      const reference = listingReference(row);
+      return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+        : title} · ${listingPrice(row.price, row.intent)}${reference ? ' · ' + reference : ''}</li>`;
+    }).join('')}</ul>
+  </div>`;
+}
+
 function renderNotifications() {
   const entries = searchNotifications(state.profiles, state.listings, new Date().toISOString());
   const enabled = state.profiles.some(profile => profile.notifications?.daily || profile.notifications?.newMatch);
@@ -91,18 +106,9 @@ function renderNotifications() {
   const unread = entries.filter(entry => !read.has(entry.id)).length;
   notificationsButton.textContent = unread ? 'Notifications (' + unread + ')' : 'Notifications';
   $('#notifications-read').hidden = !unread;
-  $('#notifications-content').innerHTML = entries.length ? '<ul>' + entries.map(entry => `
-    <li class="notification">
-      <h3>${entry.type === 'daily' ? 'Daily digest' : 'New match'} · ${escape(entry.search)}</h3>
-      <p class="muted">${date(entry.date)}${read.has(entry.id) ? '' : ' · <span class="unread">Unread</span>'}</p>
-      <ul>${entry.rows.map(row => {
-        const url = row.sources.find(source => source.url)?.url;
-        const title = escape(address(row));
-        const reference = listingReference(row);
-        return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
-          : title} · ${listingPrice(row.price, row.intent)}${reference ? ' · ' + reference : ''}</li>`;
-      }).join('')}</ul>
-    </li>`).join('') + '</ul>' : '<p>' + empty + '</p>';
+  $('#notifications-content').innerHTML = entries.length ? '<ul>'
+    + entries.map(entry => '<li>' + notificationItem(entry, !read.has(entry.id)) + '</li>').join('')
+    + '</ul>' : '<p>' + empty + '</p>';
   return entries;
 }
 
@@ -234,21 +240,76 @@ $('#listings').addEventListener('click', async event => {
 $('#details-dialog').addEventListener('close', () => {
   [...document.querySelectorAll('[data-open]')].find(button => button.dataset.open === openListing)?.focus();
 });
+const deliveryPreviews = [
+  { button: $('#preview-email'), panel: $('#email-example'), type: 'email' },
+  { button: $('#preview-alerts'), panel: $('#alerts-example'), type: 'alerts' }
+];
+
+function closeDeliveryPreviews() {
+  for (const { panel, button } of deliveryPreviews) {
+    panel.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function renderDeliveryPreview({ type, panel }) {
+  const values = readQuery();
+  if (!values) return false;
+  const rows = state.listings.filter(row => matches(row, values))
+    .toSorted((a, b) => b.firstSeen.localeCompare(a.firstSeen)).slice(0, 3);
+  const name = profileForm.elements.name.value.trim() || 'Montclair listings';
+  const cadence = profileForm.elements.frequency.value || 'daily';
+  if (type === 'email') {
+    const example = digestTemplate(name, rows, cadence);
+    panel.innerHTML = `<p class="muted">Example email · Up to three current matches</p>
+      <p class="email-message-header"><strong>Subject</strong> · ${escape(example.subject)}</p>${example.html}`;
+  } else if (rows.length) {
+    const sample = { search: name, date: new Date().toISOString() };
+    panel.innerHTML = '<p class="muted">Example notifications</p>'
+      + notificationItem({ ...sample, type: 'match', rows: rows.slice(0, 1) }, true)
+      + notificationItem({ ...sample, type: 'daily', rows }, true);
+  } else {
+    panel.textContent = 'No current listings match these filters. Try broadening your search to preview an alert.';
+  }
+  return true;
+}
+
+for (const preview of deliveryPreviews) {
+  preview.button.addEventListener('click', () => {
+    const opening = preview.panel.hidden;
+    closeDeliveryPreviews();
+    if (opening && renderDeliveryPreview(preview)) {
+      preview.panel.hidden = false;
+      preview.button.setAttribute('aria-expanded', 'true');
+    }
+  });
+}
+profileForm.elements.frequency.addEventListener('change', () => {
+  const preview = deliveryPreviews[0];
+  if (!preview.panel.hidden) renderDeliveryPreview(preview);
+});
+profileForm.elements.name.addEventListener('change', () => {
+  const preview = deliveryPreviews.find(item => !item.panel.hidden);
+  if (preview) renderDeliveryPreview(preview);
+});
+
 $('#save-search').addEventListener('click', () => {
   if (!state || !readQuery()) return;
   const row = state.profiles.find(item => item.id === picker.value);
   profileForm.elements.name.value = row?.name ?? '';
   profileForm.elements.notifyDaily.checked = Boolean(row?.notifications?.daily);
   profileForm.elements.notifyNewMatch.checked = Boolean(row?.notifications?.newMatch);
-  profileForm.elements.frequency.value = row?.frequency ?? '';
-  profileForm.elements.frequency.disabled = !state.emailEnabled;
-  $('#email-delivery-status').textContent = state.emailEnabled ? 'Available' : 'Setup required';
+  profileForm.elements.frequency.value = (state.emailEnabled ? row?.frequency : row?.previewFrequency) ?? '';
+  profileForm.elements.frequency.disabled = false;
+  $('#email-delivery-status').textContent = state.emailEnabled ? 'Available' : 'Demo mode';
   $('#email-delivery-status').classList.toggle('available', state.emailEnabled);
   $('#email-note').textContent = state.emailEnabled
     ? row?.deliveryPending
       ? 'A previous delivery is awaiting confirmation. Check the email provider before turning this digest off and back on.'
       : 'Delivery goes to the address configured for this instance.'
-    : 'Email digests require a connected sender and scheduled delivery.';
+    : 'Save a demo cadence and preview a digest. No emails are sent.';
+  $('#search-feedback').textContent = '';
+  closeDeliveryPreviews();
   $('#profile-error').textContent = '';
   $('#remove-profile').hidden = !row;
   $('#profile-dialog').showModal();
@@ -258,6 +319,7 @@ profileForm.addEventListener('submit', async event => {
   const values = readQuery();
   if (!values) return;
   const id = picker.value;
+  const cadence = profileForm.elements.frequency.value;
   const button = event.submitter;
   button.disabled = true;
   try {
@@ -265,13 +327,17 @@ profileForm.addEventListener('submit', async event => {
     state = await api('preferences', { action: 'profile', id,
       profile: {
         name: profileForm.elements.name.value, query: values,
-        frequency: state.emailEnabled ? profileForm.elements.frequency.value : undefined,
+        frequency: state.emailEnabled ? cadence : undefined,
+        previewFrequency: state.emailEnabled ? undefined : cadence,
         notifications: { daily: profileForm.elements.notifyDaily.checked,
           newMatch: profileForm.elements.notifyNewMatch.checked }
       } });
     renderProfiles(id || state.profiles.find(item => !prior.has(item.id))?.id);
     query = values;
     renderListings();
+    const label = cadence === 'daily' ? 'Daily' : 'Twice-weekly';
+    $('#search-feedback').textContent = !cadence ? 'Search saved.' : state.emailEnabled
+      ? label + ' email digest enabled.' : label + ' email demo saved. No emails will be sent.';
     $('#profile-dialog').close();
   } catch (error) {
     $('#profile-error').textContent = error.message;

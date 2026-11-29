@@ -12,6 +12,7 @@ import { nextDigest, sendDigest } from './digests.js';
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
+  ['/digest-template.js', ['digest-template.js', 'text/javascript; charset=utf-8']],
   ['/listing-format.js', ['listing-format.js', 'text/javascript; charset=utf-8']],
   ['/matching.js', ['matching.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -35,7 +36,7 @@ async function persist(path, value) {
 }
 
 function validateProfile(input) {
-  const { name, query, frequency } = input ?? {};
+  const { name, query, frequency, previewFrequency } = input ?? {};
   if (typeof name !== 'string' || !name.trim() || name.length > 80 || !query || typeof query !== 'object') {
     throw new Error('Enter a search name of up to 80 characters.');
   }
@@ -55,10 +56,10 @@ function validateProfile(input) {
   if (result.minPrice > result.maxPrice) throw new Error('Minimum price must be within the price range.');
   result.pets = query.pets === true;
   result.parking = query.parking === true;
-  if (frequency && !['daily', 'twice-weekly'].includes(frequency)) {
+  if ([frequency, previewFrequency].some(value => value && !['daily', 'twice-weekly'].includes(value))) {
     throw new Error('Digest delivery is unavailable for this search.');
   }
-  return { name: name.trim(), query: result, frequency: frequency || null };
+  return { name: name.trim(), query: result, frequency: frequency || null, previewFrequency: previewFrequency || null };
 }
 
 function json(res, status, value) {
@@ -195,6 +196,7 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
           const current = state.profiles.find(row => row.id === input.id);
           if (input.id && !current) throw new Error('Search unavailable');
           if (!Object.hasOwn(input.profile, 'frequency')) profile.frequency = current?.frequency ?? null;
+          if (!Object.hasOwn(input.profile, 'previewFrequency')) profile.previewFrequency = current?.previewFrequency ?? null;
           if (!emailEnabled && profile.frequency && profile.frequency !== current?.frequency) {
             throw new Error('Digest delivery is unavailable for this search.');
           }
