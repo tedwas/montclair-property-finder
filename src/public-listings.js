@@ -273,18 +273,71 @@ export function parseSheriffSales(html, url, checkedAt) {
     || left.address.localeCompare(right.address));
 }
 
-function cloudflareRenderer(env, request, waitForSelector) {
+const jcmSelector = '#the-floorplans.gal-loaded .floor-plan-item';
+
+function browserCredentials(env) {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_BROWSER_RUN_TOKEN;
   if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !token) return null;
-  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/browser-run/content`;
+  return { endpoint: `https://api.cloudflare.com/client/v4/accounts/${accountId}/browser-run`,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } };
+}
+
+export async function refreshJcmSources(feeds, request, checkedAt, env) {
+  const credentials = browserCredentials(env);
+  if (!credentials || !feeds.length) return new Map();
+  const urls = [...new Set(feeds.map(feed => feed.url))];
+  if (urls.some(url => !publicSources.some(source => source.format === 'jcmliving' && source.url === url))) {
+    throw new Error('Unexpected JCMLiving URL');
+  }
+  // Use one Cloudflare browser session for both properties to stay within Free plan limits.
+  const code = async ({ page }, urls, selector) => {
+    const results = [];
+    for (const url of urls) {
+      try {
+        const target = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 6500 });
+        if (!target?.ok() || page.url() !== url) continue;
+        await page.locator(selector).first().waitFor({ state: 'attached', timeout: 6000 });
+        results.push([url, await page.content()]);
+      } catch {
+        // A slow or unavailable property does not prevent checking the next one.
+      }
+    }
+    return results;
+  };
+  const response = await request(credentials.endpoint + '/script?keep_alive=10000', {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(34000), headers: credentials.headers,
+    body: JSON.stringify({
+      code: `async args => (${code.toString()})(args, ${JSON.stringify(urls)}, ${JSON.stringify(jcmSelector)})`,
+      library: 'playwright', timeout: 28000
+    })
+  });
+  if (!response.ok) throw new Error('Cloudflare Browser Run returned HTTP ' + response.status);
+  const { success, result } = await response.json();
+  if (!success || !Array.isArray(result)) throw new Error('Cloudflare Browser Run did not return JCMLiving pages');
+  const rowsByUrl = new Map();
+  for (const entry of result) {
+    if (!Array.isArray(entry) || !urls.includes(entry[0]) || typeof entry[1] !== 'string') continue;
+    const [url, html] = entry;
+    try {
+      rowsByUrl.set(url, parseJcmRentals(html, url, checkedAt));
+    } catch {
+      // Retain a previous observation for a property whose page could not be read.
+    }
+  }
+  return rowsByUrl;
+}
+
+function cloudflareRenderer(env, request, waitForSelector) {
+  const credentials = browserCredentials(env);
+  if (!credentials) return null;
 
   return async url => {
-    const response = await request(endpoint, {
+    const response = await request(credentials.endpoint + '/content', {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(20000),
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: credentials.headers,
       body: JSON.stringify({
         url,
         gotoOptions: { waitUntil: waitForSelector ? 'domcontentloaded' : 'load', timeout: waitForSelector ? 9000 : 15000 },
@@ -305,7 +358,7 @@ function cloudflareRenderer(env, request, waitForSelector) {
 export async function refreshPublicListings(feed, request, checkedAt, env) {
   let browserRendered = false;
   const configured = publicSources.find(source => source.url === feed.url && source.format === feed.format);
-  const selector = configured?.format === 'jcmliving' ? '#the-floorplans.gal-loaded .floor-plan-item' : null;
+  const selector = configured?.format === 'jcmliving' ? jcmSelector : null;
   const render = configured ? cloudflareRenderer(env, request, selector) : null;
   const rows = await readPublicListings(feed, request, checkedAt, render && (async url => {
     if (new URL(url).origin !== new URL(feed.url).origin) throw new Error('Unexpected listing page origin');

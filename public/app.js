@@ -86,11 +86,13 @@ const checkTime = value => {
 function renderNotice() {
   const connected = state.health.filter(source => source.health === 'Connected').length;
   const fallbacks = state.health.filter(source => source.health === 'Saved snapshot').length;
-  const failure = state.health.length - connected - fallbacks;
+  const imported = state.health.filter(source => source.health === 'Imported snapshot').length;
+  const failure = state.health.length - connected - fallbacks - imported;
   $('#notice').textContent = noticeError || (state.mode === 'demo'
     ? 'Demo data · Listing details and status reports are examples.'
     : state.health.length
-      ? connected + ' of ' + state.health.length + ' sources refreshed'
+      ? connected + ' of ' + (state.health.length - imported) + ' live sources refreshed'
+        + (imported ? ' · ' + imported + (imported === 1 ? ' imported snapshot' : ' imported snapshots') : '')
         + (fallbacks ? ' · Saved data shown for ' + fallbacks : '')
         + (failure ? ' · ' + failure + ' could not refresh' : '')
         + (state.lastRefresh ? ' · Latest check ' + date(state.lastRefresh) : '')

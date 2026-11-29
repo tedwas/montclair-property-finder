@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { refreshPublicListings, publicSources } from './public-listings.js';
+import { refreshJcmSources, refreshPublicListings, publicSources } from './public-listings.js';
 import { propertyKey, statuses } from './model.js';
 
 export const catalog = [
@@ -119,8 +119,15 @@ export async function loadFeeds(path) {
 }
 
 export async function refreshFeeds(feeds, now, request = fetch) {
+  const jcm = refreshJcmSources(feeds.filter(feed => feed.format === 'jcmliving'), request, now, process.env)
+    .catch(() => new Map());
   return Promise.all(feeds.map(async feed => {
     try {
+      if (feed.format === 'jcmliving') {
+        const rows = (await jcm).get(feed.url);
+        if (!rows) throw new Error('JCMLiving availability could not be read');
+        return { ...feed, rows: normalizeRows(rows), browserRendered: true, checkedAt: now, health: 'Connected' };
+      }
       if (feed.format) {
         const { rows, browserRendered } = await refreshPublicListings(feed, request, now, process.env);
         return { ...feed, rows: feed.format === 'sheriff-sales' ? rows : normalizeRows(rows), browserRendered, checkedAt: now, health: 'Connected' };
