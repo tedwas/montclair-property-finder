@@ -1,9 +1,11 @@
+import { statusOf } from '../public/source-status.js';
+export { statuses, statusOf } from '../public/source-status.js';
+
 const suffix = new Map(Object.entries({
   avenue: 'ave', street: 'st', road: 'rd', place: 'pl', drive: 'dr',
   lane: 'ln', terrace: 'ter', court: 'ct', boulevard: 'blvd', circle: 'cir'
 }));
 const directions = new Map(Object.entries({ north: 'n', south: 's', east: 'e', west: 'w' }));
-export const statuses = ['Active', 'Coming soon', 'Pending', 'Back on market', 'Sold', 'Rented', 'Off market'];
 
 export function propertyKey(row) {
   const address = row.address.toLowerCase().replace(/[.,]/g, '').trim();
@@ -14,14 +16,6 @@ export function propertyKey(row) {
   if (directions.has(words[1])) words[1] = directions.get(words[1]);
   const unit = (row.unit ?? inlineUnit ?? '').toLowerCase().replace(/^(?:apt|unit|#)\s*/, '').trim();
   return [row.intent, words.join(' '), unit].join('|');
-}
-
-export function statusOf(sources) {
-  const reported = sources.filter(source => statuses.includes(source.status));
-  const values = new Set(reported.map(source => source.status));
-  if (values.size > 1) return 'Status conflict';
-  if (new Set(reported.map(source => source.origin)).size >= 2) return reported[0].status;
-  return reported.length ? 'Status unconfirmed' : 'Status unavailable';
 }
 
 export function assemble(previous, batches, checkedAt) {
@@ -68,9 +62,11 @@ export function assemble(previous, batches, checkedAt) {
       for (const field of fields) {
         listing[field] = reports.find(row => row[field] != null && row[field] !== '')?.[field] ?? null;
       }
+      listing.priceKind = reports.find(row => row.price != null)?.priceKind ?? null;
+      listing.availabilityLabel = reports.find(row => row.availableBy)?.availabilityLabel ?? null;
     }
     listing.address ??= listing.sources[0]?.address;
-    listing.status = statusOf(reports);
+    listing.status = statusOf(reports, Date.parse(checkedAt));
     listing.changes = listing.changes.slice(-50);
   }
   return [...map.values()];

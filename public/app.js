@@ -1,3 +1,4 @@
+import { hasFreshStatusCheck, statusOf } from '/source-status.js';
 import { searchNotifications } from '/notifications.js';
 import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
 import { digestTemplate } from '/digest-template.js';
@@ -73,12 +74,26 @@ function renderProfiles(id = picker.value) {
   picker.value = state.profiles.some(row => row.id === id) ? id : '';
 }
 
+const sourceClock = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  timeZone: 'America/New_York', timeZoneName: 'short'
+});
+const checkTime = value => {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? sourceClock.format(time) : 'Check time unavailable';
+};
+
 function renderNotice() {
   const connected = state.health.filter(source => source.health === 'Connected').length;
+  const fallbacks = state.health.filter(source => source.health === 'Saved snapshot').length;
+  const failure = state.health.length - connected - fallbacks;
   $('#notice').textContent = noticeError || (state.mode === 'demo'
     ? 'Demo data · Listing details and status reports are examples.'
     : state.health.length
-      ? connected + ' of ' + state.health.length + ' feeds connected · Checked ' + date(state.lastRefresh)
+      ? connected + ' of ' + state.health.length + ' sources refreshed'
+        + (fallbacks ? ' · Saved data shown for ' + fallbacks : '')
+        + (failure ? ' · ' + failure + ' could not refresh' : '')
+        + (state.lastRefresh ? ' · Latest check ' + date(state.lastRefresh) : '')
       : 'Live mode · No listing feeds configured.');
   $('#refresh').hidden = state.mode === 'demo';
 }
@@ -92,7 +107,7 @@ function notificationItem(entry, unread = false) {
       const title = escape(address(row));
       const reference = listingReference(row);
       return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
-        : title} · ${listingPrice(row.price, row.intent)}${reference ? ' · ' + reference : ''}</li>`;
+        : title} · ${listingPrice(row.price, row.intent, row.priceKind)}${reference ? ' · ' + reference : ''}</li>`;
     }).join('')}</ul>
   </div>`;
 }
@@ -129,14 +144,15 @@ function renderListings() {
     const facts = listingFacts(row);
     const type = listingType(row.propertyType);
     const reference = listingReference(row);
+    const status = statusOf(row.sources);
     const latest = row.changes.at(-1);
     return `<article class="listing">
       ${row.photo ? `<img class="listing-photo" src="${escape(row.photo)}" alt="" loading="lazy">` : ''}
       <div class="listing-copy">
         <div class="listing-meta"><span>${escape(row.neighborhood ?? 'Montclair')}${type ? ' · ' + escape(type) : ''}</span>
-          <span class="pill ${row.status === 'Status conflict' ? 'conflict' : ''}">${escape(row.status)}</span></div>
+          <span class="pill ${status === 'Status conflict' ? 'conflict' : ''}">${escape(status)}</span></div>
         <h3><button class="address" data-open="${escape(row.id)}">${escape(address(row))}</button></h3>
-        <div class="price">${listingPrice(row.price, row.intent)}</div>
+        <div class="price">${listingPrice(row.price, row.intent, row.priceKind)}</div>
         ${facts ? `<p class="facts">${facts}</p>` : ''}
         ${reference ? `<p class="facts">${reference}</p>` : ''}
         ${latest ? `<p class="change">${escape(latest.type)} · ${date(latest.date)}</p>` : ''}
@@ -157,34 +173,52 @@ function renderDetails(row) {
     ['Approximate train time to NYC', row.commuteMinutes == null ? null : row.commuteMinutes + ' minutes'],
     ['School zone', row.schoolZone], ['Tax assessment', row.assessment == null ? null : listingPrice(row.assessment)],
     ['Block / lot', [row.block, row.lot].filter(Boolean).join(' / ')], ['Pet policy', row.petPolicy],
-    ['Parking', row.parking == null ? null : row.parking ? 'Available' : 'Unavailable'], ['Available from', row.availableBy ? date(row.availableBy) : null]
+    ['Parking', row.parking == null ? null : row.parking ? 'Available' : 'Unavailable'], ['Move-in availability', row.availabilityLabel ?? (row.availableBy ? date(row.availableBy) : null)],
+    ['Price basis', row.priceKind === 'starting-total' ? 'Property manager’s advertised starting total' : null]
   ].filter(([, value]) => value);
   const reports = row.sources.map(report => `<li><strong>${report.url
     ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
     : escape(report.name)}</strong>
-    <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${date(report.checkedAt)}</span>
-    <span>Underlying feed: ${escape(report.origin)}${state.health.find(source => source.id === report.id)?.health === 'Unavailable' ? ' · Feed unavailable on latest refresh' : ''}</span></li>`).join('');
+    <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
+    <span>Underlying feed: ${escape(report.origin)}${['Unavailable', 'Saved snapshot'].includes(state.health.find(source => source.id === report.id)?.health) ? ' · Live check unavailable' : ''}</span></li>`).join('');
+  const verifyUrl = 'https://www.google.com/search?q=' + encodeURIComponent(address(row) + ' Montclair NJ listing');
   $('#details-content').innerHTML = `
-    <p><strong>${listingPrice(row.price, row.intent)}</strong> · ${escape(row.status)}</p>
+    <p><strong>${listingPrice(row.price, row.intent, row.priceKind)}</strong> · ${escape(statusOf(row.sources))}</p>
     ${facts ? `<p class="facts">${facts}</p>` : ''}
     <p class="muted">First seen ${date(row.firstSeen)} · Last checked ${date(row.lastChecked)}</p>
     ${data.length ? `<dl>${data.map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}
     <h3>Source reports</h3>
     <ul class="report-list">${reports || '<li>No current source reports.</li>'}</ul>
+    <p class="muted"><a href="${escape(verifyUrl)}" target="_blank" rel="noopener noreferrer">Search this address on the web</a></p>
     <h3>Change history</h3>
     <ul class="report-list">${row.changes.toReversed().map(change => `<li><strong>${escape(change.type)}</strong>
       <span>${escape(typeof change.from === 'number' ? listingPrice(change.from, row.intent) : change.from)} to ${escape(typeof change.to === 'number' ? listingPrice(change.to, row.intent) : change.to)}</span>
       <span>${date(change.date)} · ${escape(change.source)}</span></li>`).join('') || '<li>No recorded changes.</li>'}</ul>`;
 }
 
+function sourceLink(name, url) {
+  return url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(name)}</a>` : escape(name);
+}
+
 function renderSources() {
   const names = new Set(state.health.map(source => source.name));
-  const configured = state.health.map(source => [
-    source.name, source.health + ' · ' + date(source.checkedAt) + (source.count == null ? '' : ' · ' + source.count + ' listings')
-  ]);
-  $('#sources-content').innerHTML = '<p class="muted">Statuses are confirmed only when independent sources agree. Disagreements appear with dated source reports.</p><dl>'
-    + [...configured, ...state.catalog.filter(([name]) => !names.has(name))]
-      .map(([name, description]) => `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('') + '</dl>';
+  const checks = state.health.map(source => {
+    const count = source.count === 1 ? '1 listing' : source.count + ' listings';
+    let status = 'Live check unavailable · ' + checkTime(source.attemptedAt ?? source.checkedAt);
+    if (source.health === 'Connected') {
+      status = (source.count ? count : 'Checked successfully · 0 listings') + ' · ' + checkTime(source.checkedAt);
+    } else if (source.health === 'Saved snapshot') {
+      status = 'Live check unavailable · Showing ' + count + ' from ' + checkTime(source.checkedAt);
+    }
+    return `<dt>${sourceLink(source.name, source.url)}</dt><dd>${escape(status)}</dd>`;
+  }).join('');
+  const references = state.catalog.filter(([name]) => !names.has(name)).map(([name, description, url]) =>
+    `<dt>${sourceLink(name, url)}</dt><dd>${escape(description)}</dd>`).join('');
+  $('#sources-content').innerHTML = '<p class="muted">Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once. Disagreements keep their dated reports.</p>'
+    + '<h3>Dashboard sources</h3>'
+    + (checks ? '<dl>' + checks + '</dl><p class="muted">Zero means this source returned no listings in its own coverage.</p>'
+      : '<p class="muted">No automated checks have run here yet.</p>')
+    + '<h3>Open and check</h3><dl>' + references + '</dl>';
 }
 
 function updateNotice(error) {
@@ -260,7 +294,7 @@ function renderDeliveryPreview({ type, panel }) {
   const name = profileForm.elements.name.value.trim() || 'Montclair listings';
   const cadence = profileForm.elements.frequency.value || 'daily';
   if (type === 'email') {
-    const example = digestTemplate(name, rows, cadence);
+    const example = digestTemplate(name, rows.map(row => ({ ...row, status: statusOf(row.sources) })), cadence);
     panel.innerHTML = `<p class="muted">Example email · Up to three current matches</p>
       <p class="email-message-header"><strong>Subject</strong> · ${escape(example.subject)}</p>${example.html}`;
   } else if (rows.length) {

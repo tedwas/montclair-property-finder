@@ -57,9 +57,9 @@ export function listingReference({ unit }) {
   return match ? 'MLS #' + match[1] : null;
 }
 
-export function listingPrice(value, intent) {
+export function listingPrice(value, intent, priceKind) {
   if (!Number.isFinite(value)) return 'Price unavailable';
-  return dollars.format(value) + (intent === 'rent' ? ' / month' : '');
+  return (priceKind === 'starting-total' ? 'From ' : '') + dollars.format(value) + (intent === 'rent' ? ' / month' : '');
 }
 
 export function listingFacts({ beds, baths, sqft }) {
