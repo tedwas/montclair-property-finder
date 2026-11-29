@@ -8,7 +8,7 @@ import { assemble, propertyKey, statusOf } from '../src/model.js';
 import { demoListings } from '../src/demo.js';
 import { normalizeRows, refreshFeeds } from '../src/sources.js';
 import { createApp } from '../src/server.js';
-import { matches } from '../public/matching.js';
+import { listingFromLiveSources, matches } from '../public/matching.js';
 import { digestTemplate } from '../public/digest-template.js';
 import { hasPriceDisagreement, statusPresentation } from '../public/source-status.js';
 
@@ -16,6 +16,23 @@ const date = day => `2026-11-${day}T15:00:00.000Z`;
 const base = { city: 'Montclair', state: 'NJ', address: '28 Marion Rd', intent: 'buy',
   url: 'https://feed.example.com/28', status: 'Active', price: 825000, beds: 3, baths: 2 };
 const batch = (id, rows, origin = id) => ({ id, name: id, origin, rows });
+
+test('live search filters and displays prices from the responding sources', () => {
+  const firstCheck = date(27);
+  const liveCheck = date(28);
+  const portalCheck = date(29);
+  const listing = assemble([], [
+    { ...batch('offline', [{ ...base, price: 700000 }]), checkedAt: firstCheck },
+    { ...batch('live', [{ ...base, price: 850000 }]), checkedAt: liveCheck },
+    { ...batch('portal', [{ ...base, price: 725000 }]), format: 'portal-capture' }
+  ], portalCheck)[0];
+  const live = listingFromLiveSources(listing, new Map([['live', liveCheck], ['portal', portalCheck]]));
+  assert.equal(live.id, listing.id);
+  assert.equal(live.price, 850000);
+  assert.deepEqual(live.sources.map(report => report.id), ['live']);
+  assert.equal(matches(live, { maxPrice: 800000 }), false);
+  assert.equal(listingFromLiveSources(listing, new Map([['live', portalCheck]])), null);
+});
 
 test('groups address abbreviations but preserves units and buy/rent intent', () => {
   const key = (address, unit, intent = 'buy') => propertyKey({ address, unit, intent });

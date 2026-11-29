@@ -14,13 +14,19 @@ The dashboard artwork is a generated editorial illustration that combines the We
 
 Set `MODE=live` and `FEEDS_FILE=./feeds.json` in `.env`. Start with `feeds.example.json` and supply complete, authorized JSON feeds. If a provider has a different schema, translate it upstream or add a connector in `src/sources.js`. The checked-in example endpoints are placeholders. Zillow prohibits automated listing queries under its standard terms. NJMLS offers an IDX feed subject to its agreement. [Zillow terms](https://www.zillow.com/corporate/terms-of-use/) · [NJMLS IDX](https://www.newjerseymls.com/services/internet-data-exchange-idx/)
 
-Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales page (GSMLS) and the public rental listings from Lord Essex, Two South Willow, and Rock Properties when you have permission. This preset is used when `FEEDS_FILE` is unset. Two South Willow listings show the leasing site’s advertised starting monthly total. The brokerage can omit unit numbers, so separate records at the same address use their MLS numbers when unit numbers are unavailable.
+Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales page (GSMLS) and the public rental listings from Lord Essex, Two South Willow, Rock Properties, and Sterling Properties when you have permission. This preset is used when `FEEDS_FILE` is unset. Two South Willow listings show the leasing site’s advertised starting monthly total. The brokerage can omit unit numbers, so separate records at the same address use their MLS numbers when unit numbers are unavailable.
 
 To enable browser rendering for these sources, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RUN_TOKEN` in the server environment. Use an account-scoped token with **Browser Run → Edit**. The app tries the normal fetch first and uses [Browser Run](https://developers.cloudflare.com/browser-run/quick-actions/content-endpoint/) when a permitted page fails to load or its listing data cannot be read. Explicit access denials, redirects, verification challenges, and rate-limit responses end the check. The Sources panel labels successful browser-rendered checks and keeps the original source attribution.
 
 The JCMLiving Montclair Arms and Montclair Estates connectors share one Browser Run session per refresh. They wait for the availability section to render, read unit numbers, rents and move-in dates from the unit tables, and keep both buildings attributed to the same property manager.
 
 The Essex County Sheriff’s public calendar feeds the **Essex County auction notices** panel. It shows upcoming Montclair and Upper Montclair addresses, scheduled dates and links to the official notices. Auction records are separate from the listing filters and alerts. Follow the official links for changes to the schedule.
+
+### Search live
+
+Submit **Search live** to query the dashboard’s connected providers with the filters you entered. **Live results** shows only records from providers that responded for the current check. A saved or captured portal report cannot supply the price or status used in live results. **All matches** also shows dated captures.
+
+The private hosted site bypasses its ordinary cache for on-demand checks. A direct source check can be reused for 30 seconds. The two rentals that share a Cloudflare browser session can reuse their checks for two minutes. No additional RentCast requests are made.
 
 ### Portal imports
 

@@ -13,3 +13,12 @@ export function matches(row, query, asOf = Date.now()) {
     && (!query.parking || row.parking === true)
     && (!query.availableBy || (row.availableBy && row.availableBy <= query.availableBy));
 }
+
+export function listingFromLiveSources(row, checks) {
+  const sources = row.sources.filter(report => !report.portalCapture && report.checkedAt
+    && checks.get(report.id) === report.checkedAt);
+  const recent = sources.toSorted((left, right) => right.checkedAt.localeCompare(left.checkedAt))[0];
+  if (!recent) return null;
+  return { ...recent, id: row.id, sources, available: true, changes: row.changes,
+    firstSeen: row.firstSeen, lastChecked: recent.checkedAt };
+}
