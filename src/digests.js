@@ -10,7 +10,7 @@ export function nextDigest(profile, listings, now) {
   const last = profile.lastDigest;
   const cadence = profile.frequency === 'daily' ? day : 3.5 * day;
   if (last && Date.parse(now) - Date.parse(last) < cadence) return null;
-  const rows = listings.filter(row => matches(row, profile.query) && (!last || row.firstSeen > last));
+  const rows = listings.filter(row => matches(row, profile.query, Date.parse(now)) && (!last || row.firstSeen > last));
   if (!rows.length) return null;
   const newest = rows.toSorted((a, b) => b.firstSeen.localeCompare(a.firstSeen));
   return { id: randomUUID(), through: now, ...digestTemplate(profile.name, newest, profile.frequency, Date.parse(now)) };

@@ -23,7 +23,8 @@ export function statusOf(sources, asOf = Date.now()) {
   if (new Set(reported.map(source => source.status)).size > 1) return 'Status conflict';
   const fresh = reported.filter(source => hasFreshStatusCheck(source.checkedAt, asOf));
   if (!fresh.length) return 'Status outdated';
-  const origins = new Set(fresh.map(source => source.origin?.trim().toLowerCase()).filter(Boolean));
+  const origins = new Set(fresh.filter(source => !source.portalCapture)
+    .map(source => source.origin?.trim().toLowerCase()).filter(Boolean));
   return origins.size >= 2 ? fresh[0].status : 'Status unconfirmed';
 }
 
@@ -36,10 +37,10 @@ export function statusPresentation(sources, asOf = Date.now()) {
   const report = reports.filter(source => Date.parse(source.checkedAt) <= asOf).toSorted((left, right) =>
     Date.parse(right.checkedAt) - Date.parse(left.checkedAt))[0] ?? reports[0];
   if (assessment === 'Status unconfirmed') {
-    return { label: 'Reported ' + report.status.toLowerCase(), report };
+    return { label: (report.portalCapture ? 'Captured as ' : 'Reported ') + report.status.toLowerCase(), report };
   }
   if (assessment === 'Status outdated') {
-    return { label: 'Last reported ' + report.status.toLowerCase(), report, stale: true };
+    return { label: (report.portalCapture ? 'Last captured as ' : 'Last reported ') + report.status.toLowerCase(), report, stale: true };
   }
   return { label: assessment, report, confirmed: true };
 }

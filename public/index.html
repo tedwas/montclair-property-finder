@@ -78,6 +78,13 @@
   <dialog id="sources-dialog" aria-labelledby="sources-title">
     <div class="dialog-head"><h2 id="sources-title">Source coverage</h2><button data-close aria-label="Close source coverage">×</button></div>
     <div id="sources-content"></div>
+    <form id="portal-import" hidden>
+      <label for="portal-file">Import portal listings</label>
+      <p class="muted">Choose a Redfin listing CSV or a portal capture JSON. The latest import replaces the previous capture for each portal and listing type in the file.</p>
+      <input id="portal-file" name="file" type="file" accept=".csv,.json" required>
+      <button type="submit" class="quiet small">Import listings</button>
+      <p id="portal-import-result" role="status"></p>
+    </form>
   </dialog>
   <dialog id="notifications-dialog" aria-labelledby="notifications-title">
     <div class="dialog-head"><h2 id="notifications-title">Search notifications</h2><button data-close aria-label="Close notifications">×</button></div>
