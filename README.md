@@ -18,6 +18,8 @@ Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales pag
 
 To enable browser rendering for these sources, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RUN_TOKEN` in the server environment. Use an account-scoped token with **Browser Run → Edit**. The app tries the normal fetch first and uses [Browser Run](https://developers.cloudflare.com/browser-run/quick-actions/content-endpoint/) when a permitted page fails to load or its listing data cannot be read. Explicit access denials, redirects, verification challenges, and rate-limit responses end the check. The Sources panel labels successful browser-rendered checks and keeps the original source attribution.
 
+Run `npm run rentcast:snapshot -- ./data/rentcast-snapshot.json` to capture a dated batch for the private demo. The command uses up to four requests, one per listing type and ZIP code, and keeps records RentCast saw in the previous seven days. Deploy the capture with the private Site’s snapshot data. Normal dashboard refreshes use the published capture and cost no RentCast requests.
+
 Each JSON endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.
 
 ```json

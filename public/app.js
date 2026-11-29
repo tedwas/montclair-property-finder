@@ -180,7 +180,10 @@ function renderDetails(row) {
     ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
     : escape(report.name)}</strong>
     <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
-    <span>Underlying feed: ${escape(report.origin)}${['Unavailable', 'Saved snapshot'].includes(state.health.find(source => source.id === report.id)?.health) ? ' · Live check unavailable' : ''}</span></li>`).join('');
+    <span>Underlying feed: ${escape(report.origin)}${{
+      'Unavailable': ' · Live check unavailable', 'Saved snapshot': ' · Live check unavailable',
+      'Imported snapshot': ' · Imported snapshot'
+    }[state.health.find(source => source.id === report.id)?.health] ?? ''}</span></li>`).join('');
   const verifyUrl = 'https://www.google.com/search?q=' + encodeURIComponent(address(row) + ' Montclair NJ listing');
   $('#details-content').innerHTML = `
     <p><strong>${listingPrice(row.price, row.intent, row.priceKind)}</strong> · ${escape(statusOf(row.sources))}</p>
@@ -210,16 +213,25 @@ function renderSources() {
       if (source.browserRendered) status += ' · Browser rendered';
     } else if (source.health === 'Saved snapshot') {
       status = 'Live check unavailable · Showing ' + count + ' from ' + checkTime(source.checkedAt);
+    } else if (source.health === 'Imported snapshot') {
+      const total = source.saleCount == null ? count : `${source.saleCount} for sale · ${source.rentalCount} for rent`;
+      status = total + ' · Captured ' + checkTime(source.checkedAt);
     }
     return `<dt>${sourceLink(source.name, source.url)}</dt><dd>${escape(status)}</dd>`;
   }).join('');
-  const references = state.catalog.filter(([name]) => !names.has(name)).map(([name, description, url]) =>
-    `<dt>${sourceLink(name, url)}</dt><dd>${escape(description)}</dd>`).join('');
+  const references = state.catalog.filter(([name]) => !names.has(name));
+  const links = references.filter(([, , url, searches]) => url || searches).map(([name, description, url, searches]) =>
+    `<dt>${sourceLink(name, url)}</dt><dd>${searches
+      ? Object.entries(searches).map(([label, searchUrl]) => sourceLink(label, searchUrl)).join(' · ')
+      : escape(description)}</dd>`).join('');
+  const access = references.filter(([, , url, searches]) => !url && !searches).map(([name, description]) =>
+    `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('');
   $('#sources-content').innerHTML = '<p class="muted">Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once. Disagreements keep their dated reports.</p>'
-    + '<h3>Dashboard sources</h3>'
+    + '<h3>Sources feeding the dashboard</h3>'
     + (checks ? '<dl>' + checks + '</dl><p class="muted">Zero means this source returned no listings in its own coverage.</p>'
       : '<p class="muted">No automated checks have run here yet.</p>')
-    + '<h3>Open and check</h3><dl>' + references + '</dl>';
+    + '<h3>Browse listings and public records</h3><dl>' + links + '</dl>'
+    + (access ? '<h3>Access or setup needed</h3><dl>' + access + '</dl>' : '');
 }
 
 function updateNotice(error) {
