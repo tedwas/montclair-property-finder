@@ -1,0 +1,272 @@
+import { matches } from '/matching.js';
+
+const $ = selector => document.querySelector(selector);
+const search = $('#search');
+const picker = $('#profile-picker');
+const profileForm = $('#profile-form');
+let state;
+let query = {};
+let view = 'all';
+let previousVisit;
+let openListing;
+let noticeError = '';
+
+const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const money = value => value == null ? 'Price unavailable' : '$' + value.toLocaleString('en-US');
+const date = value => value ? new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York'
+}).format(new Date(value)) : '—';
+const address = row => row.address + (row.unit ? ', Unit ' + row.unit : '');
+const numeric = ['minPrice', 'maxPrice', 'beds', 'baths'];
+const checkboxes = ['pets', 'parking'];
+
+async function api(path, input) {
+  const res = await fetch('/api/' + path, input == null ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? 'Could not complete the request.');
+  return data;
+}
+
+function readQuery() {
+  const values = Object.fromEntries(new FormData(search));
+  for (const field of numeric) values[field] = values[field] === '' ? null : Number(values[field]);
+  for (const field of checkboxes) values[field] = values[field] === 'on';
+  for (const field of ['neighborhood', 'propertyType']) values[field] = values[field].trim();
+  search.elements.maxPrice.setCustomValidity(values.minPrice > values.maxPrice && values.maxPrice != null
+    ? 'Maximum price must be at least the minimum price.' : '');
+  return search.reportValidity() ? values : null;
+}
+
+function restoreSearch(value) {
+  query = value ?? {};
+  for (const field of ['intent', 'neighborhood', 'propertyType', 'availableBy', ...numeric]) {
+    search.elements[field].value = query[field] ?? '';
+  }
+  for (const field of checkboxes) search.elements[field].checked = query[field] === true;
+  search.elements.maxPrice.setCustomValidity('');
+}
+
+function renderProfiles(id = picker.value) {
+  picker.replaceChildren(new Option('New search', ''), ...state.profiles.map(row => new Option(row.name, row.id)));
+  picker.value = state.profiles.some(row => row.id === id) ? id : '';
+}
+
+function renderNotice() {
+  const connected = state.health.filter(source => source.health === 'Connected').length;
+  $('#notice').textContent = noticeError || (state.mode === 'demo'
+    ? 'Demo data · Listing details and status reports are examples.'
+    : state.health.length
+      ? connected + ' of ' + state.health.length + ' feeds connected · Checked ' + date(state.lastRefresh)
+      : 'Live mode · No listing feeds configured.');
+  $('#refresh').hidden = state.mode === 'demo';
+}
+
+function renderListings() {
+  let rows = state.listings.filter(row => view === 'saved'
+    ? state.saved.includes(row.id)
+    : matches(row, query));
+  if (view === 'new' && previousVisit) rows = rows.filter(row => row.firstSeen > previousVisit);
+  rows.sort($('#sort').value === 'price'
+    ? (left, right) => (left.price ?? Infinity) - (right.price ?? Infinity) || right.firstSeen.localeCompare(left.firstSeen)
+    : (left, right) => right.firstSeen.localeCompare(left.firstSeen));
+  $('#count').textContent = rows.length + (rows.length === 1 ? ' listing' : ' listings');
+  $('#listings').innerHTML = rows.map(row => {
+    const seen = state.seen[row.id];
+    const saved = state.saved.includes(row.id);
+    const facts = [[row.beds, row.beds === 1 ? 'bed' : 'beds'], [row.baths, row.baths === 1 ? 'bath' : 'baths'], [row.sqft?.toLocaleString('en-US'), 'sq ft']]
+      .filter(([value]) => value != null).map(([value, label]) => escape(value) + ' ' + label).join(' · ');
+    const latest = row.changes.at(-1);
+    return `<article class="listing">
+      ${row.photo ? `<img class="listing-photo" src="${escape(row.photo)}" alt="" loading="lazy">` : ''}
+      <div class="listing-copy">
+        <div class="listing-meta"><span>${escape(row.neighborhood ?? 'Montclair')}${row.propertyType ? ' · ' + escape(row.propertyType) : ''}</span>
+          <span class="pill ${row.status === 'Status conflict' ? 'conflict' : ''}">${escape(row.status)}</span></div>
+        <h3><button class="address" data-open="${escape(row.id)}">${escape(address(row))}</button></h3>
+        <div class="price">${money(row.price)}${row.intent === 'rent' && row.price != null ? '<small> / month</small>' : ''}</div>
+        ${facts ? `<p class="facts">${facts}</p>` : ''}
+        ${latest ? `<p class="change">${escape(latest.type)} · ${date(latest.date)}</p>` : ''}
+        <footer><span>${row.available ? row.sources.length + (row.sources.length === 1 ? ' source' : ' sources') : 'No current source reports'} · ${seen ? 'Viewed' : 'Unviewed'}</span>
+          <button class="quiet small" data-save="${escape(row.id)}" aria-pressed="${saved}">${saved ? 'Saved' : 'Save listing'}</button>
+        </footer>
+      </div></article>`;
+  }).join('') || '<p class="empty">' + (view === 'saved' ? 'Save a listing to keep track of it here.'
+    : view === 'new' ? 'No new matches since your last visit.' : 'No listings match these filters.') + '</p>';
+}
+
+function renderDetails(row) {
+  $('#details-title').textContent = address(row);
+  const data = [
+    ['Neighborhood', row.neighborhood], ['Nearest station', row.station],
+    ['Approximate train time to NYC', row.commuteMinutes == null ? null : row.commuteMinutes + ' minutes'],
+    ['School zone', row.schoolZone], ['Tax assessment', row.assessment == null ? null : money(row.assessment)],
+    ['Block / lot', [row.block, row.lot].filter(Boolean).join(' / ')], ['Pet policy', row.petPolicy],
+    ['Parking', row.parking == null ? null : row.parking ? 'Available' : 'Unavailable'], ['Available from', row.availableBy]
+  ].filter(([, value]) => value);
+  const reports = row.sources.map(report => `<li><strong>${report.url
+    ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
+    : escape(report.name)}</strong>
+    <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${date(report.checkedAt)}</span>
+    <span>Underlying feed: ${escape(report.origin)}${state.health.find(source => source.id === report.id)?.health === 'Unavailable' ? ' · Feed unavailable on latest refresh' : ''}</span></li>`).join('');
+  $('#details-content').innerHTML = `
+    <p><strong>${money(row.price)}${row.intent === 'rent' && row.price != null ? ' / month' : ''}</strong> · ${escape(row.status)}</p>
+    <p class="muted">First seen ${date(row.firstSeen)} · Last checked ${date(row.lastChecked)}</p>
+    ${data.length ? `<dl>${data.map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}
+    <h3>Source reports</h3>
+    <ul class="report-list">${reports || '<li>No current source reports.</li>'}</ul>
+    <h3>Change history</h3>
+    <ul class="report-list">${row.changes.toReversed().map(change => `<li><strong>${escape(change.type)}</strong>
+      <span>${escape(typeof change.from === 'number' ? money(change.from) : change.from)} to ${escape(typeof change.to === 'number' ? money(change.to) : change.to)}</span>
+      <span>${date(change.date)} · ${escape(change.source)}</span></li>`).join('') || '<li>No recorded changes.</li>'}</ul>`;
+}
+
+function renderSources() {
+  const names = new Set(state.health.map(source => source.name));
+  const configured = state.health.map(source => [
+    source.name, source.health + ' · ' + date(source.checkedAt) + (source.count == null ? '' : ' · ' + source.count + ' listings')
+  ]);
+  $('#sources-content').innerHTML = '<p class="muted">Statuses are confirmed only when independent sources agree. Disagreements appear with dated source reports.</p><dl>'
+    + [...configured, ...state.catalog.filter(([name]) => !names.has(name))]
+      .map(([name, description]) => `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('') + '</dl>';
+}
+
+function updateNotice(error) {
+  noticeError = error?.message ?? '';
+  renderNotice();
+}
+
+search.addEventListener('input', () => search.elements.maxPrice.setCustomValidity(''));
+search.addEventListener('submit', event => {
+  event.preventDefault();
+  const values = readQuery();
+  if (values) {
+    query = values;
+    renderListings();
+  }
+});
+picker.addEventListener('change', () => {
+  restoreSearch(state.profiles.find(row => row.id === picker.value)?.query);
+  renderListings();
+});
+$('#sort').addEventListener('change', renderListings);
+document.querySelector('.tabs').addEventListener('click', event => {
+  if (!event.target.dataset.filter) return;
+  view = event.target.dataset.filter;
+  for (const button of document.querySelectorAll('.tabs button')) {
+    button.setAttribute('aria-pressed', String(button === event.target));
+  }
+  renderListings();
+});
+
+$('#listings').addEventListener('click', async event => {
+  const { open, save } = event.target.dataset;
+  if (!open && !save) return;
+  event.target.disabled = true;
+  try {
+    if (open) {
+      openListing = open;
+      renderDetails(state.listings.find(row => row.id === open));
+      $('#details-dialog').showModal();
+      state = await api('preferences', { action: 'seen', id: open });
+    } else {
+      state = await api('preferences', { action: 'save', id: save });
+    }
+    renderListings();
+    if (save) [...document.querySelectorAll('[data-save]')].find(button => button.dataset.save === save)?.focus();
+  } catch (error) {
+    updateNotice(error);
+  } finally {
+    event.target.disabled = false;
+  }
+});
+
+$('#details-dialog').addEventListener('close', () => {
+  [...document.querySelectorAll('[data-open]')].find(button => button.dataset.open === openListing)?.focus();
+});
+$('#save-search').addEventListener('click', () => {
+  if (!state || !readQuery()) return;
+  const row = state.profiles.find(item => item.id === picker.value);
+  profileForm.elements.name.value = row?.name ?? '';
+  profileForm.elements.frequency.value = row?.frequency ?? '';
+  profileForm.elements.frequency.disabled = !state.emailEnabled;
+  $('#email-note').textContent = state.emailEnabled
+    ? row?.deliveryPending
+      ? 'A previous delivery is awaiting confirmation. Check the email provider before turning this digest off and back on.'
+      : 'Delivery goes to the address configured for this instance.'
+    : 'Email delivery is unavailable in this instance.';
+  $('#profile-error').textContent = '';
+  $('#remove-profile').hidden = !row;
+  $('#profile-dialog').showModal();
+});
+profileForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const values = readQuery();
+  if (!values) return;
+  const id = picker.value;
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const prior = new Set(state.profiles.map(item => item.id));
+    state = await api('preferences', { action: 'profile', id,
+      profile: { name: profileForm.elements.name.value, query: values, frequency: profileForm.elements.frequency.value } });
+    renderProfiles(id || state.profiles.find(item => !prior.has(item.id))?.id);
+    query = values;
+    renderListings();
+    $('#profile-dialog').close();
+  } catch (error) {
+    $('#profile-error').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+$('#remove-profile').addEventListener('click', async event => {
+  event.target.disabled = true;
+  try {
+    state = await api('preferences', { action: 'remove-profile', id: picker.value });
+    renderProfiles('');
+    restoreSearch();
+    renderListings();
+    $('#profile-dialog').close();
+  } catch (error) {
+    $('#profile-error').textContent = error.message;
+  } finally {
+    event.target.disabled = false;
+  }
+});
+$('#sources-button').addEventListener('click', () => {
+  if (!state) return;
+  renderSources();
+  $('#sources-dialog').showModal();
+});
+$('#refresh').addEventListener('click', async event => {
+  event.target.disabled = true;
+  event.target.textContent = 'Refreshing…';
+  try {
+    state = await api('refresh', {});
+    updateNotice();
+    renderListings();
+  } catch (error) {
+    updateNotice(error);
+  } finally {
+    event.target.textContent = 'Refresh listings';
+    event.target.disabled = false;
+  }
+});
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+
+try {
+  state = await api('state');
+  previousVisit = state.lastVisit;
+  renderProfiles();
+  renderListings();
+  renderNotice();
+  const visit = await api('preferences', { action: 'visit' });
+  previousVisit = visit.previous;
+  if (view === 'new') renderListings();
+} catch (error) {
+  $('#notice').textContent = error.message;
+}

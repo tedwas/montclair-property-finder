@@ -1,2 +1,62 @@
-# montclair-property-finder
-A neighborhood-first property listing dashboard for Montclair, New Jersey
+# Montclair Property Finder
+
+A single-user dashboard for tracking places to buy or rent in Montclair, New Jersey. A demo shows what happens when listing sources disagree, prices change, or more than one feed carries the same property. Node.js 22 or newer. No dependencies to install.
+
+```sh
+npm start
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Open **28 Marion Rd** to see the illustrative Active/Pending conflict. Try saving a listing or creating a search with its own filters. The demo has three records, sends no mail, and uses no third-party listing connections. The hero image is generated and depicts a fictional property.
+
+## Live mode
+
+Set `MODE=live` and `FEEDS_FILE=./feeds.json` in `.env`. Start with `feeds.example.json` and supply complete, authorized JSON feeds. If a provider has a different schema, translate it upstream or add a connector in `src/sources.js`. The checked-in example endpoints are placeholders. Zillow prohibits automated listing queries under its standard terms. NJMLS offers an IDX feed subject to its agreement. [Zillow terms](https://www.zillow.com/corporate/terms-of-use/) · [NJMLS IDX](https://www.newjerseymls.com/services/internet-data-exchange-idx/)
+
+Each endpoint returns an array. The app reads only Montclair or Upper Montclair, NJ records. Each response must be a **full snapshot** of that feed. A successful empty result retires that source’s previous reports. A failed response keeps its last observations and marks the feed unavailable.
+
+```json
+[
+  {
+    "city": "Montclair",
+    "state": "NJ",
+    "address": "12 Sample Lane",
+    "unit": "2",
+    "intent": "rent",
+    "url": "https://listings.example.com/sample",
+    "status": "Active",
+    "reportedAt": "2026-11-29T14:00:00Z",
+    "price": 3150,
+    "beds": 2,
+    "baths": 1,
+    "sqft": 1150,
+    "neighborhood": "Walnut Street",
+    "propertyType": "Apartment",
+    "station": "Walnut Street",
+    "petPolicy": "Cats allowed. Dogs considered with approval.",
+    "petsAllowed": true,
+    "parking": true
+  }
+]
+```
+
+Required fields are `city`, `state`, `address`, `intent` (`buy` or `rent`), and an HTTPS listing `url`. Optional fields include `photo` (HTTPS), `origin` (underlying feed ID when it differs by row), `availableBy` (YYYY-MM-DD), `commuteMinutes`, `schoolZone`, `assessment`, `block`, and `lot`. Supply known data from an authorized source. Assessments represent tax records. Commute times are approximate. Pet-policy text appears as supplied. Status values are Active, Coming soon, Pending, Back on market, Sold, Rented, and Off market.
+
+Listings are grouped by buy/rent intent, street address, and unit. For syndicated listings, assign the same underlying `origin` in each source config or record. Two independent origins must agree to confirm a status. Any disagreement appears as a conflict with both reports and their dates. Price drops, back-on-market events, and other status changes appear on listing cards and in the dated history, including for saved listings.
+
+Live feeds are refreshed at startup, every 12 hours while the process runs, and on demand. Source coverage shows configured feed health alongside the research list, including manual and inaccessible sources. The app does not automatically derive school, station, or assessment data, or harvest local leads. Price and neighborhood filters use the fields supplied by the feeds.
+
+## Email digests
+
+Set `RESEND_API_KEY`, `DIGEST_FROM` (verified sender), and `DIGEST_TO` (the instance owner’s address) in `.env`, then turn on delivery for a saved search. Daily and twice-weekly cadences use elapsed intervals of 24 and 84 hours. The first digest contains matches available at the time of sending. Later digests are limited to matches first seen after the last successful delivery. Email is reserved for new matches. Listing changes appear in the dashboard.
+
+Pending sends retain a stable idempotency key across retries and restarts. After the provider’s 24-hour key window, an unresolved delivery stays pending for the operator to verify in Resend. Turning off that search’s digest clears the pending batch. [Resend idempotency documentation](https://resend.com/docs/dashboard/emails/idempotency-keys)
+
+All state is stored locally in separate `data/demo.json` and `data/live.json` files. Keep feed configuration containing credentials outside the checkout and pass tokens by environment variable. This is a single-instance, loopback-only app. A public multi-user service would require authentication, per-user storage, and a production scheduler.
+
+## Tests
+
+```sh
+npm test
+```
+
+Tests cover address and unit matching, source conflicts, feed isolation, saved state, and digest retries. Tests use synthetic feed data and make no real mail or listing requests.
