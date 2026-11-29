@@ -13,7 +13,7 @@ const files = new Map([
   ['/matching.js', ['matching.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],
-  ['/montclair.jpg', ['montclair.jpg', 'image/jpeg']]
+  ['/montclair-illustration.webp', ['montclair-illustration.webp', 'image/webp']]
 ]);
 
 const defaultState = () => ({
