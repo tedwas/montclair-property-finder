@@ -18,7 +18,7 @@ Set `PUBLIC_MONTCLAIR_SOURCES=1` in live mode to enable the RobSellsNJ sales pag
 
 To enable browser rendering for these sources, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_BROWSER_RUN_TOKEN` in the server environment. Use an account-scoped token with **Browser Run → Edit**. The app tries the normal fetch first and uses [Browser Run](https://developers.cloudflare.com/browser-run/quick-actions/content-endpoint/) when a permitted page fails to load or its listing data cannot be read. Explicit access denials, redirects, verification challenges, and rate-limit responses end the check. The Sources panel labels successful browser-rendered checks and keeps the original source attribution.
 
-The JCMLiving Montclair Arms and Montclair Estates connectors use Browser Run directly. They wait for the availability section to render, read unit numbers, rents and move-in dates from the unit tables, and keep both buildings attributed to the same property manager.
+The JCMLiving Montclair Arms and Montclair Estates connectors share one Browser Run session per refresh. They wait for the availability section to render, read unit numbers, rents and move-in dates from the unit tables, and keep both buildings attributed to the same property manager.
 
 The Essex County Sheriff’s public calendar feeds the **Essex County auction notices** panel. It shows upcoming Montclair and Upper Montclair addresses, scheduled dates and links to the official notices. Auction records are separate from the listing filters and alerts. Follow the official links for changes to the schedule.
 

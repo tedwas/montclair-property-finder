@@ -2,7 +2,7 @@ import { listingAddress, listingFacts, listingPrice, listingReference, listingTy
 import { propertyKey } from '../src/model.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBrokerage, parseJcmRentals, parseLordEssex, parseSheriffSales, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
+import { parseBrokerage, parseJcmRentals, parseLordEssex, parseSheriffSales, publicSources, readPublicListings, refreshJcmSources, refreshPublicListings } from '../src/public-listings.js';
 
 const card = (id, town = 'Montclair Twp., NJ 07042') => `
   <div id="lw${id}" class="si-listing" data-url="/property-search/detail/32/${id}/montclair/">
@@ -111,6 +111,18 @@ test('JCMLiving uses a browser first and imports specific units when the tables 
   assert.deepEqual(result.rows.map(row => [row.unit, row.price, row.beds, row.baths, row.sqft, row.status]),
     [['09', 3995, 3, 2, 1600, 'Active'], ['08', 4095, 3, 2, 1600, 'Coming soon']]);
   assert.deepEqual(parseJcmRentals(shell + noUnits + '</div>', source.url, checkTime), []);
+  const feeds = publicSources.filter(item => item.format === 'jcmliving');
+  let sessionCount = 0;
+  const grouped = await refreshJcmSources(feeds, async (url, options) => {
+    sessionCount++;
+    assert.equal(new URL(url).pathname.split('/').at(-1), 'script');
+    const input = JSON.parse(options.body);
+    assert.ok(feeds.every(feed => input.code.includes(feed.url)));
+    return Response.json({ success: true, result: [[feeds[0].url, html], [feeds[1].url, 'unavailable']] });
+  }, checkTime, cloudflareEnv);
+  assert.equal(sessionCount, 1);
+  assert.deepEqual(grouped.get(feeds[0].url).map(unit => unit.unit), ['09', '08']);
+  assert.equal(grouped.has(feeds[1].url), false);
   assert.throws(() => parseJcmRentals(html.replace('gal-loaded', ''), source.url, checkTime), /did not finish/);
   assert.throws(() => parseJcmRentals(html.replace('$3,995', 'Call for pricing'), source.url, checkTime), /incomplete/);
 });
