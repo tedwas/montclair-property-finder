@@ -98,8 +98,9 @@ function renderNotifications() {
       <ul>${entry.rows.map(row => {
         const url = row.sources.find(source => source.url)?.url;
         const title = escape(address(row));
+        const reference = listingReference(row);
         return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
-          : title} · ${listingPrice(row.price, row.intent)}</li>`;
+          : title} · ${listingPrice(row.price, row.intent)}${reference ? ' · ' + reference : ''}</li>`;
       }).join('')}</ul>
     </li>`).join('') + '</ul>' : '<p>' + empty + '</p>';
   return entries;
