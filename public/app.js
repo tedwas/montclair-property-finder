@@ -233,14 +233,14 @@ $('#save-search').addEventListener('click', () => {
   profileForm.elements.notifyDaily.checked = Boolean(row?.notifications?.daily);
   profileForm.elements.notifyNewMatch.checked = Boolean(row?.notifications?.newMatch);
   profileForm.elements.frequency.value = row?.frequency ?? '';
-  $('#digest-email-field').hidden = !state.emailEnabled;
-  $('#email-note').hidden = !state.emailEnabled;
   profileForm.elements.frequency.disabled = !state.emailEnabled;
+  $('#email-delivery-status').textContent = state.emailEnabled ? 'Available' : 'Setup required';
+  $('#email-delivery-status').classList.toggle('available', state.emailEnabled);
   $('#email-note').textContent = state.emailEnabled
     ? row?.deliveryPending
       ? 'A previous delivery is awaiting confirmation. Check the email provider before turning this digest off and back on.'
       : 'Delivery goes to the address configured for this instance.'
-    : 'Email delivery is unavailable in this instance.';
+    : 'Email digests require a connected sender and scheduled delivery.';
   $('#profile-error').textContent = '';
   $('#remove-profile').hidden = !row;
   $('#profile-dialog').showModal();
@@ -256,7 +256,8 @@ profileForm.addEventListener('submit', async event => {
     const prior = new Set(state.profiles.map(item => item.id));
     state = await api('preferences', { action: 'profile', id,
       profile: {
-        name: profileForm.elements.name.value, query: values, frequency: profileForm.elements.frequency.value,
+        name: profileForm.elements.name.value, query: values,
+        frequency: state.emailEnabled ? profileForm.elements.frequency.value : undefined,
         notifications: { daily: profileForm.elements.notifyDaily.checked,
           newMatch: profileForm.elements.notifyNewMatch.checked }
       } });

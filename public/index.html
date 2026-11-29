@@ -19,7 +19,7 @@
     <section class="hero" aria-labelledby="title">
       <div class="hero-text">
         <p class="kicker">Essex County, New Jersey</p>
-        <h1 id="title">Find your place<br>in Montclair.</h1>
+        <h1 id="title">Find your place<br><span>in Montclair.</span></h1>
         <p>Browse homes for sale and rent in Montclair, save favorites, and track listing changes.</p>
       </div>
       <figure class="town-illustration">
@@ -92,8 +92,12 @@
         <label class="check"><input name="notifyNewMatch" type="checkbox"> Alert me to new matches</label>
         <p class="muted">Checks on open and about every 15 minutes while the dashboard is active.</p>
       </fieldset>
-      <label id="digest-email-field" hidden>Email digest<select name="frequency"><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
-      <p id="email-note" hidden></p>
+      <fieldset class="email-options">
+        <legend>Email delivery</legend>
+        <span id="email-delivery-status" class="delivery-status">Setup required</span>
+        <label>New-match digest<select name="frequency" aria-describedby="email-note" disabled><option value="">Off</option><option value="daily">Daily</option><option value="twice-weekly">Twice weekly</option></select></label>
+        <p id="email-note">Email digests require a connected sender and scheduled delivery.</p>
+      </fieldset>
       <p id="profile-error" role="alert"></p>
       <div class="dialog-actions"><button type="submit" class="primary">Save search</button><button type="button" id="remove-profile" class="quiet">Delete search</button></div>
     </form>

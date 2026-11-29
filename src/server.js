@@ -33,7 +33,7 @@ async function persist(path, value) {
   }
 }
 
-function validateProfile(input, emailEnabled) {
+function validateProfile(input) {
   const { name, query, frequency } = input ?? {};
   if (typeof name !== 'string' || !name.trim() || name.length > 80 || !query || typeof query !== 'object') {
     throw new Error('Enter a search name of up to 80 characters.');
@@ -54,7 +54,7 @@ function validateProfile(input, emailEnabled) {
   if (result.minPrice > result.maxPrice) throw new Error('Minimum price must be within the price range.');
   result.pets = query.pets === true;
   result.parking = query.parking === true;
-  if (frequency && (!emailEnabled || !['daily', 'twice-weekly'].includes(frequency))) {
+  if (frequency && !['daily', 'twice-weekly'].includes(frequency)) {
     throw new Error('Digest delivery is unavailable for this search.');
   }
   return { name: name.trim(), query: result, frequency: frequency || null };
@@ -190,9 +190,13 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
         } else if (input?.action === 'remove-profile') {
           await commit(next => { next.profiles = next.profiles.filter(row => row.id !== input.id); });
         } else if (input?.action === 'profile') {
-          const profile = validateProfile(input.profile, emailEnabled);
+          const profile = validateProfile(input.profile);
           const current = state.profiles.find(row => row.id === input.id);
           if (input.id && !current) throw new Error('Search unavailable');
+          if (!Object.hasOwn(input.profile, 'frequency')) profile.frequency = current?.frequency ?? null;
+          if (!emailEnabled && profile.frequency && profile.frequency !== current?.frequency) {
+            throw new Error('Digest delivery is unavailable for this search.');
+          }
           const requested = input.profile.notifications ?? {
             daily: Boolean(current?.notifications?.daily), newMatch: Boolean(current?.notifications?.newMatch)
           };
