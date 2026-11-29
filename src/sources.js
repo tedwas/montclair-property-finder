@@ -123,7 +123,7 @@ export async function refreshFeeds(feeds, now, request = fetch) {
     try {
       if (feed.format) {
         const { rows, browserRendered } = await refreshPublicListings(feed, request, now, process.env);
-        return { ...feed, rows: normalizeRows(rows), browserRendered, checkedAt: now, health: 'Connected' };
+        return { ...feed, rows: feed.format === 'sheriff-sales' ? rows : normalizeRows(rows), browserRendered, checkedAt: now, health: 'Connected' };
       }
       const token = feed.tokenEnv && process.env[feed.tokenEnv];
       if (feed.tokenEnv && !token) throw new Error('Missing feed credential');
@@ -134,7 +134,7 @@ export async function refreshFeeds(feeds, now, request = fetch) {
       if (!response.ok) throw new Error('Feed returned HTTP ' + response.status);
       return { ...feed, rows: normalizeRows(await response.json()), checkedAt: now, health: 'Connected' };
     } catch {
-      return { id: feed.id, name: feed.name, url: feed.url, attemptedAt: now, health: 'Unavailable' };
+      return { id: feed.id, name: feed.name, url: feed.url, format: feed.format, attemptedAt: now, health: 'Unavailable' };
     }
   }));
 }

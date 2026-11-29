@@ -120,11 +120,17 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
       await serialized(async () => {
         const time = now();
         await commit(next => {
-          next.listings = assemble(next.listings, results.filter(source => source.rows), time);
+          const auctionSource = results.find(source => source.format === 'sheriff-sales');
+          if (auctionSource?.rows) next.auctions = auctionSource.rows;
+          next.listings = assemble(next.listings, results.filter(source => source.rows && source !== auctionSource), time);
           next.lastRefresh = time;
-          next.health = results.map(({ id, name, url, health, checkedAt, attemptedAt, rows, browserRendered }) => ({
-            id, name, url, health, checkedAt, attemptedAt, count: rows?.length, browserRendered
-          }));
+          next.health = results.map(({ id, name, url, format, health, checkedAt, attemptedAt, rows, browserRendered }) => {
+            const previous = next.health.find(source => source.id === id);
+            if (format === 'sheriff-sales' && !rows && previous?.checkedAt) {
+              return { ...previous, health: 'Saved snapshot', attemptedAt };
+            }
+            return { id, name, url, format, health, checkedAt, attemptedAt, count: rows?.length, browserRendered };
+          });
         });
         if (!emailEnabled) return;
         for (const profile of state.profiles) {

@@ -2,7 +2,7 @@ import { listingAddress, listingFacts, listingPrice, listingReference, listingTy
 import { propertyKey } from '../src/model.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBrokerage, parseJcmRentals, parseLordEssex, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
+import { parseBrokerage, parseJcmRentals, parseLordEssex, parseSheriffSales, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
 
 const card = (id, town = 'Montclair Twp., NJ 07042') => `
   <div id="lw${id}" class="si-listing" data-url="/property-search/detail/32/${id}/montclair/">
@@ -102,7 +102,8 @@ test('JCMLiving uses a browser first and imports specific units when the tables 
     calls.push(new URL(url).hostname);
     const input = JSON.parse(options.body);
     assert.equal(input.url, source.url);
-    assert.equal(input.gotoOptions.waitUntil, 'networkidle2');
+    assert.equal(input.gotoOptions.waitUntil, 'domcontentloaded');
+    assert.equal(input.waitForSelector.selector, '#the-floorplans.gal-loaded .floor-plan-item');
     return Response.json({ success: true, result: html, meta: { status: 200, finalUrl: source.url } });
   }, checkTime, cloudflareEnv);
   assert.deepEqual(calls, ['api.cloudflare.com']);
@@ -185,4 +186,23 @@ test('Rock Properties filters to Montclair and preserves direct links and advert
   assert.equal(new URL(rows[0].url).hostname, 'rockproperties.appfolio.com');
   assert.deepEqual(await readPublicListings(feed, async () => new Response(listing('Clifton')), time), []);
   await assert.rejects(readPublicListings(feed, async () => new Response('<title>Sign in</title>'), time), /could not be read/);
+});
+
+test('county sale calendar returns upcoming local notices with direct links and no parties', () => {
+  const source = publicSources.find(item => item.format === 'sheriff-sales');
+  const row = (id, date, address) => `<tr><td><a href="/Sales/SaleDetails?PropertyId=${id}">View Details</a></td>
+    <td>F-${id}</td><td>${date}</td><td>Lender</td><td>Borrower</td><td>${address}</td></tr>`;
+  const page = '<h1>Essex County, NJ - Foreclosure Sales Listing</h1><table><tr><th>Sheriff #</th><th>Sales Date</th></tr>'
+    + row(14, '12/15/2026', '48 BELLEVUE AVE MONTCLAIR NJ 07043')
+    + row(15, '12/2/2026', '2 PINE STREET UPPER MONTCLAIR, NJ')
+    + row(16, '11/20/2026', '2 HILLCREST TER MONTCLAIR NJ')
+    + row(17, '12/8/2026', '26 MONTCLAIR AVE BLOOMFIELD NJ') + '</table>';
+  assert.deepEqual(parseSheriffSales(page, source.url, '2026-11-29T16:00:00Z'), [
+    { id: 'F-15', address: '2 PINE STREET', saleDate: '2026-12-02',
+      url: 'https://salesweb.civilview.com/Sales/SaleDetails?PropertyId=15' },
+    { id: 'F-14', address: '48 BELLEVUE AVE', saleDate: '2026-12-15',
+      url: 'https://salesweb.civilview.com/Sales/SaleDetails?PropertyId=14' }
+  ]);
+  assert.deepEqual(parseSheriffSales(page, source.url, '2026-12-16T16:00:00Z'), []);
+  assert.throws(() => parseSheriffSales('<h1>Access denied</h1>', source.url, '2026-11-29T16:00:00Z'), /could not be read/);
 });

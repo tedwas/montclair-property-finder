@@ -67,6 +67,10 @@ input[type=checkbox] { accent-color: var(--blue); width: 17px; height: 17px; }
 .sort { display: flex; align-items: center; gap: 7px; color: var(--soft); }
 .sort select { width: auto; }
 #count { color: var(--soft); font-size: .875rem; margin-block: 12px; }
+#auction-notices { margin-block: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; }
+#auction-notices summary { cursor: pointer; font-weight: 600; }
+#auction-notices ul { padding-inline-start: 20px; }
+#auction-notices li + li { margin-top: 6px; }
 #listings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .listing { background: var(--white); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
 .listing-photo { width: 100%; height: 175px; object-fit: cover; }
