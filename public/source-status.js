@@ -15,3 +15,20 @@ export function statusOf(sources, asOf = Date.now()) {
   const origins = new Set(fresh.map(source => source.origin?.trim().toLowerCase()).filter(Boolean));
   return origins.size >= 2 ? fresh[0].status : 'Status unconfirmed';
 }
+
+export function statusPresentation(sources, asOf = Date.now()) {
+  const assessment = statusOf(sources, asOf);
+  if (assessment === 'Status conflict') return { label: 'Sources disagree', conflict: true };
+  if (assessment === 'Status unavailable') return { label: assessment };
+
+  const reports = sources.filter(source => statuses.includes(source.status));
+  const report = reports.filter(source => Date.parse(source.checkedAt) <= asOf).toSorted((left, right) =>
+    Date.parse(right.checkedAt) - Date.parse(left.checkedAt))[0] ?? reports[0];
+  if (assessment === 'Status unconfirmed') {
+    return { label: 'Reported ' + report.status.toLowerCase(), report };
+  }
+  if (assessment === 'Status outdated') {
+    return { label: 'Last reported ' + report.status.toLowerCase(), report, stale: true };
+  }
+  return { label: assessment, report, confirmed: true };
+}
