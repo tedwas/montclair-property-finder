@@ -207,6 +207,7 @@ function renderSources() {
     let status = 'Live check unavailable · ' + checkTime(source.attemptedAt ?? source.checkedAt);
     if (source.health === 'Connected') {
       status = (source.count ? count : 'Checked successfully · 0 listings') + ' · ' + checkTime(source.checkedAt);
+      if (source.browserRendered) status += ' · Browser rendered';
     } else if (source.health === 'Saved snapshot') {
       status = 'Live check unavailable · Showing ' + count + ' from ' + checkTime(source.checkedAt);
     }
