@@ -1,3 +1,5 @@
+import { listingAddress } from '../public/listing-address.js';
+import { propertyKey } from '../src/model.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseBrokerage, parseLordEssex, publicSources, readPublicListings } from '../src/public-listings.js';
@@ -32,4 +34,12 @@ test('property manager availability keeps opening ID and infers the year across 
   const [row] = parseLordEssex(html, '2026-11-29T16:00:00Z');
   assert.deepEqual([row.unit, row.price, row.availableBy, row.status],
     ['Opening 35', 2105, '2027-01-01', 'Coming soon']);
+});
+
+test('rental opening IDs distinguish records without appearing as apartment numbers', () => {
+  const row = { address: '345 Claremont Ave', unit: 'Opening 35', intent: 'rent' };
+  assert.equal(listingAddress(row), '345 Claremont Ave');
+  assert.notEqual(propertyKey(row), propertyKey({ ...row, unit: 'Opening 36' }));
+  assert.equal(listingAddress({ ...row, unit: '35' }), '345 Claremont Ave, Unit 35');
+  assert.equal(listingAddress({ ...row, unit: 'MLS 123' }), '345 Claremont Ave · MLS 123');
 });

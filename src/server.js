@@ -12,6 +12,7 @@ import { nextDigest, sendDigest } from './digests.js';
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
+  ['/listing-address.js', ['listing-address.js', 'text/javascript; charset=utf-8']],
   ['/matching.js', ['matching.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']],

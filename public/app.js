@@ -1,4 +1,5 @@
 import { searchNotifications } from '/notifications.js';
+import { listingAddress as address } from '/listing-address.js';
 import { matches } from '/matching.js';
 
 const $ = selector => document.querySelector(selector);
@@ -32,8 +33,6 @@ const money = value => value == null ? 'Price unavailable' : '$' + value.toLocal
 const date = value => value ? new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York'
 }).format(new Date(value)) : '—';
-const address = row => row.address + (row.unit
-  ? (/^(MLS |Opening )/.test(row.unit) ? ' · ' : ', Unit ') + row.unit : '');
 const numeric = ['minPrice', 'maxPrice', 'beds', 'baths'];
 const checkboxes = ['pets', 'parking'];
 

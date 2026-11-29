@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { listingAddress } from '../public/listing-address.js';
 import { matches } from '../public/matching.js';
 
 const day = 86400000;
@@ -12,7 +13,7 @@ export function nextDigest(profile, listings, now) {
   const rows = listings.filter(row => matches(row, profile.query) && (!last || row.firstSeen > last));
   if (!rows.length) return null;
   const text = rows.toSorted((a, b) => b.firstSeen.localeCompare(a.firstSeen)).map(row => {
-    const address = row.address + (row.unit ? ', Unit ' + row.unit : '');
+    const address = listingAddress(row);
     const price = row.price == null ? 'Price unavailable' : '$' + row.price.toLocaleString('en-US');
     return [address + ' · ' + price + ' · ' + row.status,
       ...row.sources.map(source => source.name + ' — ' + source.url)].join('\n');
