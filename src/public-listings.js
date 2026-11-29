@@ -5,7 +5,11 @@ export const publicSources = [
   { id: 'two-south-willow', name: 'Two South Willow', origin: 'Bozzuto property management',
     format: 'bozzuto', url: 'https://www.bozzuto.com/apartments-for-rent/nj/montclair/two-south-willow/floor-plans' },
   { id: 'rock-properties', name: 'Rock Properties', origin: 'Rock Properties property management',
-    format: 'appfolio', url: 'https://rockproperties.appfolio.com/listings/listings' }
+    format: 'appfolio', url: 'https://rockproperties.appfolio.com/listings/listings' },
+  { id: 'montclair-arms', name: 'JCMLiving · Montclair Arms', origin: 'JCMLiving property management',
+    format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-arms/availability/' },
+  { id: 'montclair-estates', name: 'JCMLiving · Montclair Estates', origin: 'JCMLiving property management',
+    format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-estates/availability/' }
 ];
 
 function clean(value = '') {
@@ -192,7 +196,51 @@ export function parseAppFolioRentals(html, url, checkedAt) {
   return rows;
 }
 
-function cloudflareRenderer(env, request) {
+export function parseJcmRentals(html, url, checkedAt) {
+  const graph = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)]
+    .flatMap(([, json]) => {
+      try {
+        const entities = JSON.parse(json)['@graph'];
+        return Array.isArray(entities) ? entities : [];
+      } catch {
+        return [];
+      }
+    });
+  const complex = graph.find(entity => [entity['@type']].flat().includes('ApartmentComplex'));
+  const address = complex?.address;
+  const cards = html.split(/<div\b[^>]*class="(floor-plan-item [^"]*)"[^>]*>/gi);
+  if (!address?.streetAddress || address.addressLocality !== 'Montclair' || address.addressRegion !== 'NJ'
+      || !['07042', '07043'].includes(address.postalCode)
+      || !/id="the-floorplans"[^>]*class="[^"]*\bgal-loaded\b/.test(html) || cards.length < 3) {
+    throw new Error('JCMLiving availability did not finish loading');
+  }
+  const units = new Map();
+  for (let index = 1; index < cards.length; index += 2) {
+    const classes = cards[index];
+    const card = cards[index + 1];
+    if (classes.split(/\s+/).includes('no-avail-true')) continue;
+    const table = /<table class="units-table">([\s\S]*?)<\/table>/i.exec(card)?.[1];
+    const rooms = /(Studio|\d+ Beds?),\s*(\d+(?:\.\d+)?) Baths?/i.exec(card);
+    const sqft = /([\d,]+) sq ft/i.exec(card)?.[1];
+    const rows = [...(table ?? '').matchAll(/<tr>\s*<td>([^<]+)<\/td>\s*<td>\s*\$([\d,]+(?:\.\d{2})?)\s*<\/td>\s*<td>\s*<span class="dt-date">([^<]+)<\/span>/gi)];
+    if (!rooms || !rows.length || rows.length !== (table?.match(/<tr>\s*<td>/gi) ?? []).length) {
+      throw new Error('JCMLiving unit details were incomplete');
+    }
+    for (const [, unit, rent, availability] of rows) {
+      const dates = availableOn(/^available$/i.test(availability.trim()) ? 'Now' : availability.trim(), checkedAt);
+      if (!dates.availableBy) throw new Error('JCMLiving availability date could not be read');
+      const number = unit.trim();
+      units.set(number, { address: address.streetAddress, unit: number, city: 'Montclair', state: 'NJ',
+        intent: 'rent', propertyType: 'Apartment', url, price: Number(rent.replaceAll(',', '')),
+        beds: /^studio$/i.test(rooms[1]) ? 0 : Number.parseInt(rooms[1], 10),
+        baths: Number(rooms[2]), sqft: sqft ? Number(sqft.replaceAll(',', '')) : null, ...dates,
+        status: dates.availableBy > easternDate.format(new Date(checkedAt)) ? 'Coming soon' : 'Active' });
+    }
+  }
+  return [...units.values()];
+}
+
+function cloudflareRenderer(env, request, waitUntil) {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_BROWSER_RUN_TOKEN;
   if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !token) return null;
@@ -204,7 +252,7 @@ function cloudflareRenderer(env, request) {
       redirect: 'error',
       signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, gotoOptions: { waitUntil: 'load', timeout: 15000 } })
+      body: JSON.stringify({ url, gotoOptions: { waitUntil, timeout: 15000 } })
     });
     if (!response.ok) throw new Error('Cloudflare Browser Run returned HTTP ' + response.status);
     const { success, result, meta } = await response.json();
@@ -219,8 +267,8 @@ function cloudflareRenderer(env, request) {
 
 export async function refreshPublicListings(feed, request, checkedAt, env) {
   let browserRendered = false;
-  const configured = publicSources.some(source => source.url === feed.url && source.format === feed.format);
-  const render = configured ? cloudflareRenderer(env, request) : null;
+  const configured = publicSources.find(source => source.url === feed.url && source.format === feed.format);
+  const render = configured ? cloudflareRenderer(env, request, configured.browserOnly ? 'networkidle2' : 'load') : null;
   const rows = await readPublicListings(feed, request, checkedAt, render && (async url => {
     if (new URL(url).origin !== new URL(feed.url).origin) throw new Error('Unexpected listing page origin');
     const html = await render(url);
@@ -231,6 +279,10 @@ export async function refreshPublicListings(feed, request, checkedAt, env) {
 }
 
 export async function readPublicListings(feed, request, checkedAt, render = null) {
+  if (feed.format === 'jcmliving') {
+    if (!render) throw new Error('Cloudflare Browser Run credentials are required for JCMLiving');
+    return parseJcmRentals(await render(feed.url), feed.url, checkedAt);
+  }
   const read = async (url, parse) => {
     // Inspect redirects and access responses before deciding whether to render the page.
     let response;
