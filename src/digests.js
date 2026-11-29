@@ -13,7 +13,7 @@ export function nextDigest(profile, listings, now) {
   const rows = listings.filter(row => matches(row, profile.query) && (!last || row.firstSeen > last));
   if (!rows.length) return null;
   const newest = rows.toSorted((a, b) => b.firstSeen.localeCompare(a.firstSeen));
-  return { id: randomUUID(), through: now, ...digestTemplate(profile.name, newest, profile.frequency) };
+  return { id: randomUUID(), through: now, ...digestTemplate(profile.name, newest, profile.frequency, Date.parse(now)) };
 }
 
 export async function sendDigest(digest, config, request = fetch) {

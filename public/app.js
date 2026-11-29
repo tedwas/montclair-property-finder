@@ -1,4 +1,4 @@
-import { hasFreshStatusCheck, statusOf } from '/source-status.js';
+import { hasFreshStatusCheck, statusPresentation } from '/source-status.js';
 import { searchNotifications } from '/notifications.js';
 import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
 import { digestTemplate } from '/digest-template.js';
@@ -127,6 +127,14 @@ function renderNotifications() {
   return entries;
 }
 
+function statusNote({ report, confirmed, stale }) {
+  if (!report) return '';
+  const attribution = confirmed ? 'Confirmed by independent sources' : report.name;
+  const checked = checkTime(report.checkedAt);
+  return [attribution, report.checkedAt ? (stale ? 'Last checked ' : 'Checked ') + checked : null]
+    .filter(Boolean).join(' · ');
+}
+
 function renderListings() {
   if (!state) return;
   renderNotifications();
@@ -144,16 +152,18 @@ function renderListings() {
     const facts = listingFacts(row);
     const type = listingType(row.propertyType);
     const reference = listingReference(row);
-    const status = statusOf(row.sources);
+    const status = statusPresentation(row.sources);
+    const note = statusNote(status);
     const latest = row.changes.at(-1);
     return `<article class="listing">
       ${row.photo ? `<img class="listing-photo" src="${escape(row.photo)}" alt="" loading="lazy">` : ''}
       <div class="listing-copy">
         <div class="listing-meta"><span>${escape(row.neighborhood ?? 'Montclair')}${type ? ' · ' + escape(type) : ''}</span>
-          <span class="pill ${status === 'Status conflict' ? 'conflict' : ''}">${escape(status)}</span></div>
+          <span class="pill ${status.conflict ? 'conflict' : ''}">${escape(status.label)}</span></div>
         <h3><button class="address" data-open="${escape(row.id)}">${escape(address(row))}</button></h3>
         <div class="price">${listingPrice(row.price, row.intent, row.priceKind)}</div>
         ${facts ? `<p class="facts">${facts}</p>` : ''}
+        ${note ? `<p class="facts muted">${escape(note)}</p>` : ''}
         ${reference ? `<p class="facts">${reference}</p>` : ''}
         ${latest ? `<p class="change">${escape(latest.type)} · ${date(latest.date)}</p>` : ''}
         <footer><span>${row.available ? row.sources.length + (row.sources.length === 1 ? ' source' : ' sources') : 'No current source reports'} · ${seen ? 'Viewed' : 'Unviewed'}</span>
@@ -167,6 +177,8 @@ function renderListings() {
 function renderDetails(row) {
   $('#details-title').textContent = address(row);
   const facts = listingFacts(row);
+  const status = statusPresentation(row.sources);
+  const note = statusNote(status);
   const data = [
     ['Property type', listingType(row.propertyType)], ['Listing reference', listingReference(row)],
     ['Neighborhood', row.neighborhood], ['Nearest station', row.station],
@@ -186,7 +198,8 @@ function renderDetails(row) {
     }[state.health.find(source => source.id === report.id)?.health] ?? ''}</span></li>`).join('');
   const verifyUrl = 'https://www.google.com/search?q=' + encodeURIComponent(address(row) + ' Montclair NJ listing');
   $('#details-content').innerHTML = `
-    <p><strong>${listingPrice(row.price, row.intent, row.priceKind)}</strong> · ${escape(statusOf(row.sources))}</p>
+    <p><strong>${listingPrice(row.price, row.intent, row.priceKind)}</strong> · ${escape(status.label)}</p>
+    ${note ? `<p class="muted">${escape(note)}</p>` : ''}
     ${facts ? `<p class="facts">${facts}</p>` : ''}
     <p class="muted">First seen ${date(row.firstSeen)} · Last checked ${date(row.lastChecked)}</p>
     ${data.length ? `<dl>${data.map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}
@@ -226,7 +239,7 @@ function renderSources() {
       : escape(description)}</dd>`).join('');
   const access = references.filter(([, , url, searches]) => !url && !searches).map(([name, description]) =>
     `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('');
-  $('#sources-content').innerHTML = '<p class="muted">Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once. Disagreements keep their dated reports.</p>'
+  $('#sources-content').innerHTML = '<p class="muted">A reported status shows what a source says and when it was checked. Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once.</p>'
     + '<h3>Sources feeding the dashboard</h3>'
     + (checks ? '<dl>' + checks + '</dl><p class="muted">Zero means this source returned no listings in its own coverage.</p>'
       : '<p class="muted">No automated checks have run here yet.</p>')
@@ -307,7 +320,7 @@ function renderDeliveryPreview({ type, panel }) {
   const name = profileForm.elements.name.value.trim() || 'Montclair listings';
   const cadence = profileForm.elements.frequency.value || 'daily';
   if (type === 'email') {
-    const example = digestTemplate(name, rows.map(row => ({ ...row, status: statusOf(row.sources) })), cadence);
+    const example = digestTemplate(name, rows, cadence);
     panel.innerHTML = `<p class="muted">Example email · Up to three current matches</p>
       <p class="email-message-header"><strong>Subject</strong> · ${escape(example.subject)}</p>${example.html}`;
   } else if (rows.length) {

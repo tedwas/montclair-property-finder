@@ -9,6 +9,8 @@ import { demoListings } from '../src/demo.js';
 import { normalizeRows, refreshFeeds } from '../src/sources.js';
 import { createApp } from '../src/server.js';
 import { matches } from '../public/matching.js';
+import { digestTemplate } from '../public/digest-template.js';
+import { statusPresentation } from '../public/source-status.js';
 
 const date = day => `2026-11-${day}T15:00:00.000Z`;
 const base = { city: 'Montclair', state: 'NJ', address: '28 Marion Rd', intent: 'buy',
@@ -41,6 +43,25 @@ test('confirmation needs two independent checks from the last 48 hours', () => {
   assert.equal(statusOf([report('Active', 'GSMLS', old)], asOf), 'Status outdated');
   assert.equal(statusOf([report('Active', 'GSMLS'), report('Pending', 'GSMLS', old)], asOf), 'Status conflict');
   assert.equal(statusOf([report(null, 'GSMLS')], asOf), 'Status unavailable');
+});
+
+test('listing and digest labels show a recent report without treating syndication as confirmation', () => {
+  const asOf = Date.parse(date(28));
+  const broker = { ...base, origin: 'GSMLS', name: 'Broker', checkedAt: date(27) };
+  const recentMirror = { ...broker, name: 'Syndicated feed', checkedAt: date(28) };
+  assert.deepEqual(statusPresentation([broker, recentMirror], asOf),
+    { label: 'Reported active', report: recentMirror });
+  const independent = { ...recentMirror, origin: 'NJMLS' };
+  assert.equal(statusPresentation([broker, independent], asOf).confirmed, true);
+  const stale = { ...broker, status: 'Pending', checkedAt: date(25) };
+  assert.deepEqual(statusPresentation([stale], asOf),
+    { label: 'Last reported pending', report: stale, stale: true });
+  assert.deepEqual(statusPresentation([broker, stale], asOf), { label: 'Sources disagree', conflict: true });
+  assert.deepEqual(statusPresentation([{ ...broker, status: null }], asOf), { label: 'Status unavailable' });
+
+  const digest = digestTemplate('Montclair', [{ ...broker, sources: [broker] }], 'daily', asOf);
+  assert.match(digest.text, /Reported active/);
+  assert.match(digest.html, /Reported active/);
 });
 
 test('tracks price and market changes, preserving observations through source failures', () => {

@@ -1,21 +1,22 @@
 import { listingAddress, listingFacts, listingPrice, listingReference } from './listing-format.js';
+import { statusPresentation } from './source-status.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-export function digestTemplate(name, rows, frequency = 'daily') {
+export function digestTemplate(name, rows, frequency = 'daily', asOf = Date.now()) {
   const cadence = frequency === 'twice-weekly' ? 'Twice-weekly digest' : 'Daily digest';
   const search = name.trim() || 'Montclair listings';
   const count = rows.length + (rows.length === 1 ? ' new match' : ' new matches');
   const subject = 'New Montclair matches for ' + search;
   const textRows = rows.map(row => {
     const facts = [listingAddress(row), listingPrice(row.price, row.intent, row.priceKind), listingFacts(row),
-      listingReference(row), row.status].filter(Boolean).join(' · ');
+      listingReference(row), statusPresentation(row.sources, asOf).label].filter(Boolean).join(' · ');
     return [facts, ...row.sources.filter(source => source.url)
       .map(source => source.name + ' — ' + source.url)].join('\n');
   }).join('\n\n');
   const htmlRows = rows.map(row => {
-    const facts = [listingFacts(row), listingReference(row), row.status].filter(Boolean).join(' · ');
+    const facts = [listingFacts(row), listingReference(row), statusPresentation(row.sources, asOf).label].filter(Boolean).join(' · ');
     const links = row.sources.filter(source => /^https:\/\//i.test(source.url)).map(source =>
       '<a style="color:#17627f" href="' + escape(source.url) + '">' + escape(source.name) + '</a>').join(' · ');
     return `<div class="email-template-listing" style="border-top:1px solid #cddfe8;padding:12px 0">
