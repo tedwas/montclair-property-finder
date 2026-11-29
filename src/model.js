@@ -27,7 +27,8 @@ export function assemble(previous, batches, checkedAt) {
     for (const row of batch.rows) {
       const id = propertyKey(row);
       const listing = map.get(id) ?? { id, firstSeen: checkedAt, changes: [], sources: [] };
-      const source = { ...row, id: batch.id, name: batch.name, origin: row.origin ?? batch.origin, checkedAt };
+      const source = { ...row, id: batch.id, name: batch.name, origin: row.origin ?? batch.origin,
+        checkedAt: batch.format === 'portal-capture' ? row.checkedAt ?? checkedAt : checkedAt };
       if (batch.format === 'portal-capture') source.portalCapture = true;
       const old = listing.sources.find(item => item.id === batch.id);
       if (old && old.price != null && row.price != null && old.price !== row.price) {

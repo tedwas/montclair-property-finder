@@ -215,6 +215,7 @@ function renderDetails(row) {
     : escape(report.name)}</strong>
     <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}${report.portalCapture ? 'Captured' : 'Checked'} ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
     ${Number.isFinite(report.price) ? `<span>Advertised ${escape(listingPrice(report.price, row.intent, report.priceKind))}</span>` : ''}
+    ${report.evidenceUrl ? `<span>${sourceLink('Page used for scheduled check', report.evidenceUrl)}</span>` : ''}
     <span>Underlying feed: ${escape(report.origin)}${{
       'Unavailable': ' · Live check unavailable', 'Saved snapshot': ' · Live check unavailable',
       'Imported snapshot': ' · Imported snapshot'
@@ -264,7 +265,8 @@ function renderSources() {
         + ' from ' + checkTime(source.checkedAt) + ' · Live check unavailable';
     } else if (source.health === 'Imported snapshot') {
       const total = source.saleCount == null ? count : `${source.saleCount} for sale · ${source.rentalCount} for rent`;
-      status = total + ' · Captured ' + checkTime(source.checkedAt);
+      status = total + (source.scheduled ? ' · Latest portal observation ' : ' · Captured ')
+        + checkTime(source.observedAt ?? source.checkedAt);
     }
     const contribution = exclusive.get(source.id);
     const unique = !isAuction && source.count > 0
@@ -280,7 +282,7 @@ function renderSources() {
     `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('');
   $('#sources-content').innerHTML = '<p class="muted">A reported status shows what a source says and when it was checked. Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once.</p>'
     + '<h3>Sources feeding the dashboard</h3>'
-    + (checks ? '<dl>' + checks + '</dl><p class="muted">“Only here” counts dashboard records with one reporting source. Listings are matched by address and unit. Zero results apply to the individual source.</p>'
+    + (checks ? '<dl>' + checks + '</dl><p class="muted">“Only here” counts dashboard records with one reporting source. Listings are matched by address and unit. Scheduled portal observations expire after 48 hours. Zero results apply to the individual source.</p>'
       : '<p class="muted">No automated checks have run here yet.</p>')
     + '<h3>Browse listings and public records</h3><dl>' + links + '</dl>'
     + (access ? '<h3>Access or setup needed</h3><dl>' + access + '</dl>' : '');

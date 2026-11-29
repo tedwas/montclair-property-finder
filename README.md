@@ -42,7 +42,7 @@ Use a JSON array of observations with a full Montclair, NJ address including ZIP
 ]
 ```
 
-Portal imports are dated observations. The hosted refresh uses the most recent stored imports; it does not query the portals when they deny server-side browser access.
+Portal imports are dated observations. Scheduled checks on the private hosted dashboard add recent public Zillow and Redfin observations without replacing unobserved records. The schedule sends only individually identified Montclair records with a price, direct listing link, status, and a dated same-portal evidence page observed within 48 hours. Explicit removals retire only that portal’s report. Scheduled records expire 48 hours after observation. An inaccessible page, an older search index result, or an omitted listing never renews or withdraws an earlier report.
 
 Run `npm run rentcast:snapshot -- ./data/rentcast-snapshot.json` to capture a dated batch for the private demo. The command uses up to four requests, one per listing type and ZIP code, and keeps records RentCast saw in the previous seven days. Deploy the capture with the private Site’s snapshot data. Normal dashboard refreshes use the published capture and cost no RentCast requests.
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { portalBatches } from '../public/portal-import.js';
+import { mergePortalObservations, portalBatches } from '../public/portal-import.js';
 import { matches } from '../public/matching.js';
 import { statusPresentation } from '../public/source-status.js';
 import { assemble, propertyKey } from '../src/model.js';
@@ -45,4 +45,44 @@ test('portal captures preserve exact units and dates and never count as independ
   assert.equal(statusPresentation([...two.sources, original], Date.parse(checkedAt)).confirmed, undefined);
   assert.equal(matches(two, { intent: 'rent' }, Date.parse(checkedAt)), true);
   assert.equal(matches(two, { intent: 'rent' }, Date.parse('2026-12-07T20:00:00Z')), false);
+});
+
+test('scheduled refresh needs dated portal evidence and preserves the observed timestamp', () => {
+  const base = { address: '123 Sample St, Montclair, NJ 07042', intent: 'buy',
+    url: redfin, price: 450000, status: 'Active',
+    evidenceUrl: 'https://www.redfin.com/city/35939/NJ/Montclair' };
+  for (const observedAt of [undefined, '2026-11-26T20:00:00Z', '2026-11-30T20:00:00Z']) {
+    assert.throws(() => portalBatches(JSON.stringify([{ ...base, observedAt }]), checkedAt, propertyKey,
+      { scheduled: true }), /past 48 hours/);
+  }
+  assert.throws(() => portalBatches(JSON.stringify([{ ...base, observedAt: checkedAt, evidenceUrl: zillow }]),
+    checkedAt, propertyKey, { scheduled: true }), /past 48 hours/);
+  const [batch] = portalBatches(JSON.stringify([{ ...base, observedAt: '2026-11-28T20:00:00Z' }]),
+    checkedAt, propertyKey, { scheduled: true });
+  const [row] = assemble([], [batch], checkedAt);
+  assert.equal(row.sources[0].checkedAt, '2026-11-28T20:00:00.000Z');
+  assert.equal(matches(row, {}, Date.parse(checkedAt)), true);
+  assert.equal(matches(row, {}, Date.parse('2026-11-30T20:00:00Z')), false);
+});
+
+test('partial portal refresh retires explicit removals and preserves unchecked records and newer captures', () => {
+  const base = { address: '123 Sample St, Montclair, NJ 07042', intent: 'buy',
+    url: redfin, price: 450000, status: 'Active' };
+  const different = { ...base, address: '124 Sample St, Montclair, NJ 07042' };
+  const additional = { ...base, address: '125 Sample St, Montclair, NJ 07042' };
+  const evidence = { evidenceUrl: redfin, observedAt: '2026-11-29T19:00:00Z' };
+  const earlier = '2026-11-29T18:00:00.000Z';
+  const manual = portalBatches(JSON.stringify([base, different]), earlier, propertyKey);
+  const [{ rows, ...source }] = portalBatches(JSON.stringify([
+    { ...base, price: null, status: 'Off market', ...evidence }, { ...additional, ...evidence }
+  ]), checkedAt, propertyKey, { scheduled: true });
+  const observations = rows.map(row => ({ source, key: propertyKey(row), row }));
+  const current = mergePortalObservations(manual, observations, checkedAt, propertyKey);
+  assert.deepEqual(current[0].rows.map(row => row.address), ['124 Sample St', '125 Sample St']);
+  assert.equal(current[0].rows[0].checkedAt, earlier);
+  assert.deepEqual(mergePortalObservations(manual, observations, '2026-12-02T00:00:00.000Z', propertyKey)[0]
+    .rows.map(row => row.address), ['124 Sample St']);
+  const newer = portalBatches(JSON.stringify([base]), checkedAt, propertyKey);
+  assert.deepEqual(mergePortalObservations(newer, observations, checkedAt, propertyKey)[0]
+    .rows.map(row => row.address), ['123 Sample St', '125 Sample St']);
 });
