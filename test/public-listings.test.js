@@ -55,3 +55,45 @@ test('listing presentation standardizes street names, explicit units, amounts an
   assert.equal(listingFacts({ beds: 1, baths: 1 }), '1 bed · 1 bath');
   assert.equal(listingType('SINGLE FAMILY'), 'Single-family');
 });
+
+test('Two South Willow follows only in-stock floor plans and reads unit-level total prices and dates', async () => {
+  const feed = publicSources.find(source => source.format === 'bozzuto');
+  const plan = feed.url + '/123';
+  const root = `<script type="application/ld+json">${JSON.stringify({ '@graph': [
+    { '@type': 'ApartmentComplex', name: 'Two South Willow', accommodationFloorPlan: [{}, {}] },
+    { '@type': 'FloorPlan', url: plan, offers: { availability: 'https://schema.org/InStock' } },
+    { '@type': 'FloorPlan', url: feed.url + '/456', offers: { availability: 'https://schema.org/OutOfStock' } }
+  ] })}</script>`;
+  const card = `<div class="UnitCard_unitCard__sample"><h3 class="UnitCard_unitId__sample">250</h3>
+    <span class="UnitCard_infoLabel__sample">Bedrooms</span><span class="UnitCard_infoValue__sample">Studio / 1 Bath</span>
+    <span class="UnitCard_infoLabel__sample">Total Price</span><span class="UnitCard_infoValue__sample">From $2,710</span>
+    <span class="UnitCard_infoLabel__sample">Availability</span><span class="UnitCard_infoValue__sample">02/15/27</span></div>`;
+  const requests = [];
+  const [unit] = await readPublicListings(feed, async url => {
+    requests.push(url);
+    return new Response(url === feed.url ? root : card);
+  }, '2026-11-29T15:00:00Z');
+  assert.deepEqual(requests, [feed.url, plan]);
+  assert.deepEqual([unit.unit, unit.price, unit.priceKind, unit.beds, unit.availableBy, unit.status],
+    ['250', 2710, 'starting-total', 0, '2027-02-15', 'Coming soon']);
+  assert.equal(listingPrice(unit.price, unit.intent, unit.priceKind), 'From $2,710 / month');
+});
+
+test('Rock Properties filters to Montclair and preserves direct links and advertised pet policy', async () => {
+  const feed = publicSources.find(source => source.format === 'appfolio');
+  const listing = city => `<div class="listing-item result js-listing-item">
+    <a href="/listings/detail/9877414d-fb16-455a-8a9f-45031780ace0">Details</a>
+    <span class="js-listing-address">74 Montague Place, # 07, ${city}, NJ 07042</span>
+    <dt class="detail-box__label">RENT</dt><dd class="detail-box__value">$2,295</dd>
+    <dt class="detail-box__label">Bed / Bath</dt><dd class="detail-box__value">1 bd / 1 ba</dd>
+    <dt class="detail-box__label">Available</dt><dd class="detail-box__value">NOW</dd>
+    <span class="js-listing-pet-policy"><span>Pet Policy:</span> Cats allowed, Dogs allowed</span></div>`;
+  const time = '2026-11-29T15:00:00Z';
+  const rows = await readPublicListings(feed, async () => new Response(listing('Clifton') + listing('Montclair')), time);
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].unit, rows[0].price, rows[0].petsAllowed, rows[0].availabilityLabel],
+    ['07', 2295, true, 'Available now']);
+  assert.equal(new URL(rows[0].url).hostname, 'rockproperties.appfolio.com');
+  assert.deepEqual(await readPublicListings(feed, async () => new Response(listing('Clifton')), time), []);
+  await assert.rejects(readPublicListings(feed, async () => new Response('<title>Sign in</title>'), time), /could not be read/);
+});

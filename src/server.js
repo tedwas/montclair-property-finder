@@ -13,6 +13,7 @@ const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
   ['/digest-template.js', ['digest-template.js', 'text/javascript; charset=utf-8']],
+  ['/source-status.js', ['source-status.js', 'text/javascript; charset=utf-8']],
   ['/listing-format.js', ['listing-format.js', 'text/javascript; charset=utf-8']],
   ['/matching.js', ['matching.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -121,8 +122,8 @@ export async function createApp({ mode = 'demo', dataPath, feeds = [], email, no
         await commit(next => {
           next.listings = assemble(next.listings, results.filter(source => source.rows), time);
           next.lastRefresh = time;
-          next.health = results.map(({ id, name, health, checkedAt, rows }) => ({
-            id, name, health, checkedAt, count: rows?.length
+          next.health = results.map(({ id, name, url, health, checkedAt, attemptedAt, rows }) => ({
+            id, name, url, health, checkedAt, attemptedAt, count: rows?.length
           }));
         });
         if (!emailEnabled) return;

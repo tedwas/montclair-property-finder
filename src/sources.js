@@ -3,22 +3,37 @@ import { readPublicListings, publicSources } from './public-listings.js';
 import { propertyKey, statuses } from './model.js';
 
 export const catalog = [
-  ['Zillow', 'Authorized integration required'], ['Redfin', 'Authorized integration required'],
-  ['Realtor.com', 'Authorized integration required'], ['Homes.com', 'Authorized integration required'],
-  ['NJMLS', 'Licensed feed required'], ['GSMLS', 'Licensed feed required'],
-  ['Apartments.com', 'Authorized integration required'], ['PadMapper', 'Authorized integration required'],
-  ['Apartment List', 'Authorized integration required'], ['Facebook Marketplace', 'Sign-in required'],
-  ['Nextdoor', 'Sign-in required'], ['Airbnb / Expedia', 'Unconfigured'],
-  ['Vrbo', 'Automated access unavailable'], ['The Montclair Girl', 'Manual lead'],
-  ['Montclair Local', 'Manual lead'], ['Estate-sale announcements', 'Manual lead'],
-  ['Township property tax portal', 'Manual assessment lookup'], ['SDL permit portal', 'Account required'],
-  ['Essex County probate, liens and foreclosure', 'Manual research'],
-  ['Local agents on Instagram', 'Manual lead'],
-  ['Sotheby’s, Compass, Coldwell Banker, Keller Williams and Serhant', 'Brokerage feed required']
+  ['Valley & Bloom', 'Open leasing site · automated check blocked', 'https://www.valleyandbloom.com/floorplans'],
+  ['The Clair', 'Open leasing site · automated check blocked', 'https://livetheclair.com/'],
+  ['Montclair Mews', 'Open leasing site to check availability', 'https://www.affiliatedmgmt.com/property/montclair-mews/'],
+  ['RentCast', 'API key required for coverage check', 'https://developers.rentcast.io/reference/rental-listings-long-term'],
+  ['Zillow', 'Manual search · feed unconnected', 'https://www.zillow.com/montclair-nj/rentals/'],
+  ['Redfin', 'Manual search · feed unconnected', 'https://www.redfin.com/neighborhood/764595/NJ/Montclair/Montclair/rentals'],
+  ['Realtor.com', 'Manual search · feed unconnected', 'https://www.realtor.com/apartments/Montclair_NJ'],
+  ['Homes.com', 'Manual search · feed unconnected', 'https://www.homes.com/montclair-nj/houses-for-sale/'],
+  ['NJMLS', 'Public search · licensed feed unconnected', 'https://www.njmls.com/listings/'],
+  ['GSMLS', 'Licensed feed unconnected', 'https://img.gsmls.com/imagedb/newsletter/forms/IDX_Info.html'],
+  ['Apartments.com', 'Manual search · feed unconnected', 'https://www.apartments.com/montclair-nj/'],
+  ['PadMapper', 'Authorized integration required'], ['Apartment List', 'Authorized integration required'],
+  ['Facebook Marketplace', 'Sign-in required'], ['Nextdoor', 'Sign-in required'],
+  ['Expedia / Vrbo', 'Manual short-term rental search', 'https://www.expedia.com/Vacation-Rentals'],
+  ['Airbnb', 'Manual short-term rental search', 'https://www.airbnb.com/'],
+  ['The Montclair Girl', 'Local property reporting', 'https://www.themontclairgirl.com/lifestyle/real-estate/'],
+  ['Montclair Local', 'Local news and property leads', 'https://montclairlocal.news/'],
+  ['EstateSales.NET', 'Estate sale announcements', 'https://www.estatesales.net/'],
+  ['Montclair public notices', 'Township notices', 'https://www.montclairnjusa.org/Public-Notices'],
+  ['Township property tax portal', 'Public assessment lookup by address',
+    'https://www.montclairnjusa.org/Government/Departments/Finance-and-Taxes/Tax-Collection-Water-Payments-Sewer-Payments'],
+  ['SDL permit portal', 'Permit lookup · account required',
+    'https://www.montclairnjusa.org/Government/Departments/Building-Office/Montclair-Properties-Information-Portal'],
+  ['Essex County Sheriff’s sales', 'Public auction notices', 'https://www.essexsheriff.com/foreclosure-listings/'],
+  ['Essex County probate', 'Manual records requests', 'https://essexsurrogate.com/faqs/'],
+  ['Local agents on Instagram', 'Manual leads · account may be required'],
+  ['Local brokerages', 'Brokerage feed unconnected']
 ];
 
 const textFields = ['unit', 'neighborhood', 'propertyType', 'petPolicy', 'availableBy', 'station', 'schoolZone',
-  'block', 'lot', 'origin'];
+  'block', 'lot', 'origin', 'availabilityLabel'];
 const numbers = ['price', 'beds', 'baths', 'sqft', 'commuteMinutes', 'assessment'];
 
 function httpsUrl(value) {
@@ -48,6 +63,7 @@ export function normalizeRows(payload) {
       result.address = result.address.slice(0, inlineUnit.index).trimEnd();
       result.unit = inlineUnit[1].trim();
     }
+    if (row.priceKind === 'starting-total') result.priceKind = row.priceKind;
     if (row.photo) result.photo = httpsUrl(row.photo);
     if (row.reportedAt && Number.isFinite(Date.parse(row.reportedAt))) {
       result.reportedAt = new Date(row.reportedAt).toISOString();
@@ -100,7 +116,7 @@ export async function refreshFeeds(feeds, now, request = fetch) {
       if (!response.ok) throw new Error('Feed returned HTTP ' + response.status);
       return { ...feed, rows: normalizeRows(await response.json()), checkedAt: now, health: 'Connected' };
     } catch {
-      return { id: feed.id, name: feed.name, checkedAt: now, health: 'Unavailable' };
+      return { id: feed.id, name: feed.name, url: feed.url, attemptedAt: now, health: 'Unavailable' };
     }
   }));
 }

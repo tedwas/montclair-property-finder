@@ -31,12 +31,16 @@ test('demo deduplicates Marion Road and exposes both dated, conflicting statuses
     [['Active', date(24)], ['Pending', date(28)]]);
 });
 
-test('syndicated reports cannot confirm on their own and disagreement is always flagged', () => {
-  const report = (status, origin) => ({ status, origin });
-  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'GSMLS')]), 'Status unconfirmed');
-  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'NJMLS')]), 'Active');
-  assert.equal(statusOf([report('Active', 'GSMLS'), report('Pending', 'GSMLS')]), 'Status conflict');
-  assert.equal(statusOf([report(null, 'GSMLS')]), 'Status unavailable');
+test('confirmation needs two independent checks from the last 48 hours', () => {
+  const asOf = Date.parse(date(26));
+  const report = (status, origin, checkedAt = date(25)) => ({ status, origin, checkedAt });
+  const old = '2026-11-24T14:59:59.999Z';
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', ' gsmls ')], asOf), 'Status unconfirmed');
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'NJMLS', date(24))], asOf), 'Active');
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Active', 'NJMLS', old)], asOf), 'Status unconfirmed');
+  assert.equal(statusOf([report('Active', 'GSMLS', old)], asOf), 'Status outdated');
+  assert.equal(statusOf([report('Active', 'GSMLS'), report('Pending', 'GSMLS', old)], asOf), 'Status conflict');
+  assert.equal(statusOf([report(null, 'GSMLS')], asOf), 'Status unavailable');
 });
 
 test('tracks price and market changes, preserving observations through source failures', () => {

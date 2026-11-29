@@ -9,7 +9,7 @@ export function digestTemplate(name, rows, frequency = 'daily') {
   const count = rows.length + (rows.length === 1 ? ' new match' : ' new matches');
   const subject = 'New Montclair matches for ' + search;
   const textRows = rows.map(row => {
-    const facts = [listingAddress(row), listingPrice(row.price, row.intent), listingFacts(row),
+    const facts = [listingAddress(row), listingPrice(row.price, row.intent, row.priceKind), listingFacts(row),
       listingReference(row), row.status].filter(Boolean).join(' · ');
     return [facts, ...row.sources.filter(source => source.url)
       .map(source => source.name + ' — ' + source.url)].join('\n');
@@ -20,7 +20,7 @@ export function digestTemplate(name, rows, frequency = 'daily') {
       '<a style="color:#17627f" href="' + escape(source.url) + '">' + escape(source.name) + '</a>').join(' · ');
     return `<div class="email-template-listing" style="border-top:1px solid #cddfe8;padding:12px 0">
       <p class="email-template-address" style="margin:0;font-size:17px;font-weight:700">${escape(listingAddress(row))}</p>
-      <p style="margin:2px 0">${escape(listingPrice(row.price, row.intent))}</p>
+      <p style="margin:2px 0">${escape(listingPrice(row.price, row.intent, row.priceKind))}</p>
       ${facts ? `<p class="email-template-secondary" style="margin:2px 0;color:#516777;font-size:14px">${escape(facts)}</p>` : ''}
       ${links ? `<p style="margin:5px 0;font-size:14px">${links}</p>` : ''}
     </div>`;

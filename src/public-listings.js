@@ -1,7 +1,11 @@
 export const publicSources = [
   { id: 'robsellsnj', name: 'RobSellsNJ', origin: 'GSMLS', format: 'robsellsnj', url: 'https://www.robsellsnj.com/montclair/' },
   { id: 'lord-essex', name: 'Lord Essex Apartments', origin: 'Lord Essex property management',
-    format: 'lord-essex', url: 'https://lordessex.com/openings.php?type=p' }
+    format: 'lord-essex', url: 'https://lordessex.com/openings.php?type=p' },
+  { id: 'two-south-willow', name: 'Two South Willow', origin: 'Bozzuto property management',
+    format: 'bozzuto', url: 'https://www.bozzuto.com/apartments-for-rent/nj/montclair/two-south-willow/floor-plans' },
+  { id: 'rock-properties', name: 'Rock Properties', origin: 'Rock Properties property management',
+    format: 'appfolio', url: 'https://rockproperties.appfolio.com/listings/listings' }
 ];
 
 function clean(value = '') {
@@ -84,6 +88,110 @@ export function parseLordEssex(html, checkedAt) {
   return records;
 }
 
+export function twoSouthWillowPlans(html, url) {
+  const list = [];
+  for (const [, data] of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const graph = JSON.parse(data)['@graph'];
+      if (Array.isArray(graph)) list.push(...graph);
+    } catch {
+      // Ignore unrelated structured-data scripts.
+    }
+  }
+  const complex = list.find(item => item['@type'] === 'ApartmentComplex' && item.name === 'Two South Willow');
+  const plans = list.filter(item => item['@type'] === 'FloorPlan');
+  if (!complex || !Array.isArray(complex.accommodationFloorPlan)
+      || complex.accommodationFloorPlan.length !== plans.length) {
+    throw new Error('Two South Willow floor plans could not be read');
+  }
+  return [...new Set(plans.filter(plan => plan.offers?.availability === 'https://schema.org/InStock')
+    .map(plan => {
+      const detail = new URL(plan.url, url);
+      if (detail.origin !== new URL(url).origin
+          || !detail.pathname.startsWith(new URL(url).pathname + '/')
+          || !/^\d+$/.test(detail.pathname.split('/').at(-1))) {
+        throw new Error('Unrecognized Two South Willow floor-plan URL');
+      }
+      return detail.href;
+    }))];
+}
+
+const easternDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+
+function availableOn(value, checkedAt) {
+  const today = easternDate.format(new Date(checkedAt));
+  if (/^(?:Available )?Now$/i.test(value)) return { availableBy: today, availabilityLabel: 'Available now' };
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(value);
+  const year = match?.[3].length === 2 ? '20' + match[3] : match?.[3];
+  const iso = match ? `${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}` : null;
+  const validDate = iso && Number.isFinite(Date.parse(iso)) && new Date(iso).toISOString().slice(0, 10) === iso;
+  return { availableBy: validDate ? iso : rentalAvailability('Available ' + value, checkedAt) };
+}
+
+export function parseTwoSouthWillowUnits(html, url, checkedAt) {
+  const units = new Map();
+  const cards = html.split(/<div class="UnitCard_unitCard__[^"]*"[^>]*>/g);
+  for (const card of cards.slice(1)) {
+    const unit = clean(card.match(/<h3 class="UnitCard_unitId__[^"]*"[^>]*>([\s\S]*?)<\/h3>/)?.[1]);
+    const fields = new Map([...card.matchAll(/class="UnitCard_infoLabel__[^"]*"[^>]*>([\s\S]*?)<\/span>\s*<span class="UnitCard_infoValue__[^"]*"[^>]*>([\s\S]*?)<\/span>/g)]
+      .map(([, label, value]) => [clean(label), clean(value)]));
+    const rooms = /^(Studio|\d+ Bed(?:rooms?)?)\s*\/\s*(\d+(?:\.\d+)?) Bath/i.exec(fields.get('Bedrooms') ?? '');
+    const amount = /\$([\d,]+(?:\.\d{2})?)/.exec(fields.get('Total Price') ?? '')?.[1];
+    const availability = fields.get('Availability');
+    if (!unit || !rooms || !amount || !availability) throw new Error('Two South Willow unit fields were incomplete');
+    const dates = availableOn(availability, checkedAt);
+    if (!dates.availableBy) throw new Error('Two South Willow move-in date could not be read');
+    units.set(unit, {
+      address: '2 South Willow St', unit, city: 'Montclair', state: 'NJ', intent: 'rent',
+      propertyType: 'Apartment', url, price: Number(amount.replaceAll(',', '')), priceKind: 'starting-total',
+      beds: rooms[1] === 'Studio' ? 0 : Number.parseInt(rooms[1], 10), baths: Number(rooms[2]),
+      sqft: Number.parseInt((fields.get('Sq. Ft.') ?? '').replaceAll(',', ''), 10) || null,
+      ...dates,
+      status: dates.availableBy > easternDate.format(new Date(checkedAt)) ? 'Coming soon' : 'Active'
+    });
+  }
+  if (!units.size && !/no (?:available|matching) units|no units (?:are )?(?:currently )?available/i.test(html)) {
+    throw new Error('Two South Willow unit availability could not be read');
+  }
+  return [...units.values()];
+}
+
+export function parseAppFolioRentals(html, url, checkedAt) {
+  const cards = html.split(/<div class="listing-item result js-listing-item"[^>]*>/g).slice(1);
+  if (!cards.length && !/(?:no available rentals|no current listings|no rental listings|no results found)/i.test(html)) {
+    throw new Error('Rock Properties listing results could not be read');
+  }
+  const rows = [];
+  for (const card of cards) {
+    const fullAddress = clean(card.match(/class="[^"]*js-listing-address[^"]*"[^>]*>([\s\S]*?)<\/span>/)?.[1]);
+    const local = /^(.*),\s*(?:Upper )?Montclair,\s*NJ\s+\d{5}$/i.exec(fullAddress);
+    if (!local) continue;
+    const [address, unit] = local[1].split(/,\s*#\s*/);
+    const detail = card.match(/href="(\/listings\/detail\/[a-f0-9-]+)"/i)?.[1];
+    const fields = new Map([...card.matchAll(/<dt class="detail-box__label">([\s\S]*?)<\/dt>\s*<dd class="detail-box__value[^"]*">([\s\S]*?)<\/dd>/g)]
+      .map(([, label, value]) => [clean(label), clean(value)]));
+    const rooms = /^(Studio|\d+ bd)\s*\/\s*(\d+(?:\.\d+)?) ba/i.exec(fields.get('Bed / Bath') ?? '');
+    const amount = /\$([\d,]+(?:\.\d{2})?)/.exec(fields.get('RENT') ?? '')?.[1];
+    if (!detail || !rooms || !amount) throw new Error('Rock Properties rental fields were incomplete');
+    const dates = availableOn(fields.get('Available') ?? '', checkedAt);
+    const policy = clean(card.match(/class="js-listing-pet-policy"[^>]*>\s*<span[^>]*>Pet Policy:<\/span>([\s\S]*?)<\/span>/i)?.[1]);
+    rows.push({
+      address, unit, city: 'Montclair', state: 'NJ', intent: 'rent', url: new URL(detail, url).href,
+      price: Number(amount.replaceAll(',', '')),
+      beds: /^studio$/i.test(rooms[1]) ? 0 : Number.parseInt(rooms[1], 10), baths: Number(rooms[2]),
+      sqft: Number.parseInt((fields.get('Square Feet') ?? '').replaceAll(',', ''), 10) || null,
+      ...(policy ? { petPolicy: policy } : {}),
+      ...(/(?:cats|dogs) allowed/i.test(policy) ? { petsAllowed: true } : {}),
+      ...dates,
+      status: !dates.availableBy ? null
+        : dates.availableBy > easternDate.format(new Date(checkedAt)) ? 'Coming soon' : 'Active'
+    });
+  }
+  return rows;
+}
+
 export async function readPublicListings(feed, request, checkedAt) {
   const read = async url => {
     const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
@@ -91,6 +199,18 @@ export async function readPublicListings(feed, request, checkedAt) {
     return response.text();
   };
   if (feed.format === 'lord-essex') return parseLordEssex(await read(feed.url), checkedAt);
+  if (feed.format === 'appfolio') return parseAppFolioRentals(await read(feed.url), feed.url, checkedAt);
+  if (feed.format === 'bozzuto') {
+    const plans = twoSouthWillowPlans(await read(feed.url), feed.url);
+    if (plans.length > 24) throw new Error('Two South Willow floor-plan count exceeded refresh limit');
+    const units = new Map();
+    for (let index = 0; index < plans.length; index += 4) {
+      const lists = await Promise.all(plans.slice(index, index + 4).map(async url =>
+        parseTwoSouthWillowUnits(await read(url), url, checkedAt)));
+      for (const row of lists.flat()) units.set(row.unit, row);
+    }
+    return [...units.values()];
+  }
   const rows = new Map();
   let url = feed.url;
   for (let page = 0; url && page < 5; page++) {
