@@ -1,3 +1,4 @@
+import { searchNotifications } from '/notifications.js';
 import { matches } from '/matching.js';
 
 const $ = selector => document.querySelector(selector);
@@ -10,6 +11,20 @@ let view = 'all';
 let previousVisit;
 let openListing;
 let noticeError = '';
+let refreshing = false;
+let lastRequest = Date.now();
+const notificationReadKey = 'montclair-notifications-read-v1';
+const refreshInterval = 15 * 60 * 1000;
+const notificationsButton = $('#notifications-button');
+const notificationsDialog = $('#notifications-dialog');
+
+function readNotifications() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(notificationReadKey) ?? '[]'));
+  } catch {
+    return new Set();
+  }
+}
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -65,7 +80,29 @@ function renderNotice() {
   $('#refresh').hidden = state.mode === 'demo';
 }
 
+function renderNotifications() {
+  const entries = searchNotifications(state.profiles, state.listings, new Date().toISOString());
+  const read = readNotifications();
+  const unread = entries.filter(entry => !read.has(entry.id)).length;
+  notificationsButton.textContent = unread ? 'Notifications (' + unread + ')' : 'Notifications';
+  $('#notifications-read').hidden = !unread;
+  $('#notifications-content').innerHTML = entries.length ? '<ul>' + entries.map(entry => `
+    <li class="notification">
+      <h3>${entry.type === 'daily' ? 'Daily digest' : 'New match'} · ${escape(entry.search)}</h3>
+      <p class="muted">${date(entry.date)}${read.has(entry.id) ? '' : ' · <span class="unread">Unread</span>'}</p>
+      <ul>${entry.rows.map(row => {
+        const url = row.sources.find(source => source.url)?.url;
+        const title = escape(address(row));
+        return `<li>${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+          : title} · ${money(row.price)}${row.intent === 'rent' && row.price != null ? ' / month' : ''}</li>`;
+      }).join('')}</ul>
+    </li>`).join('') + '</ul>' : '<p>No matching listings have been discovered since you enabled notifications.</p>';
+  return entries;
+}
+
 function renderListings() {
+  if (!state) return;
+  renderNotifications();
   let rows = state.listings.filter(row => view === 'saved'
     ? state.saved.includes(row.id)
     : matches(row, query));
@@ -190,7 +227,11 @@ $('#save-search').addEventListener('click', () => {
   if (!state || !readQuery()) return;
   const row = state.profiles.find(item => item.id === picker.value);
   profileForm.elements.name.value = row?.name ?? '';
+  profileForm.elements.notifyDaily.checked = Boolean(row?.notifications?.daily);
+  profileForm.elements.notifyNewMatch.checked = Boolean(row?.notifications?.newMatch);
   profileForm.elements.frequency.value = row?.frequency ?? '';
+  $('#digest-email-field').hidden = !state.emailEnabled;
+  $('#email-note').hidden = !state.emailEnabled;
   profileForm.elements.frequency.disabled = !state.emailEnabled;
   $('#email-note').textContent = state.emailEnabled
     ? row?.deliveryPending
@@ -211,7 +252,11 @@ profileForm.addEventListener('submit', async event => {
   try {
     const prior = new Set(state.profiles.map(item => item.id));
     state = await api('preferences', { action: 'profile', id,
-      profile: { name: profileForm.elements.name.value, query: values, frequency: profileForm.elements.frequency.value } });
+      profile: {
+        name: profileForm.elements.name.value, query: values, frequency: profileForm.elements.frequency.value,
+        notifications: { daily: profileForm.elements.notifyDaily.checked,
+          newMatch: profileForm.elements.notifyNewMatch.checked }
+      } });
     renderProfiles(id || state.profiles.find(item => !prior.has(item.id))?.id);
     query = values;
     renderListings();
@@ -241,9 +286,27 @@ $('#sources-button').addEventListener('click', () => {
   renderSources();
   $('#sources-dialog').showModal();
 });
-$('#refresh').addEventListener('click', async event => {
-  event.target.disabled = true;
-  event.target.textContent = 'Refreshing…';
+notificationsButton.addEventListener('click', () => {
+  if (!state) return;
+  renderNotifications();
+  notificationsDialog.showModal();
+});
+$('#notifications-read').addEventListener('click', () => {
+  const entries = searchNotifications(state.profiles, state.listings, new Date().toISOString());
+  const read = readNotifications();
+  for (const entry of entries) read.add(entry.id);
+  localStorage.setItem(notificationReadKey, JSON.stringify([...read].slice(-5000)));
+  renderNotifications();
+  $('button[aria-label="Close notifications"]').focus();
+});
+
+async function refreshListings() {
+  if (refreshing || state?.mode !== 'live') return;
+  refreshing = true;
+  lastRequest = Date.now();
+  const button = $('#refresh');
+  button.disabled = true;
+  button.textContent = 'Refreshing…';
   try {
     state = await api('refresh', {});
     updateNotice();
@@ -251,10 +314,20 @@ $('#refresh').addEventListener('click', async event => {
   } catch (error) {
     updateNotice(error);
   } finally {
-    event.target.textContent = 'Refresh listings';
-    event.target.disabled = false;
+    button.textContent = 'Refresh listings';
+    button.disabled = false;
+    refreshing = false;
   }
-});
+}
+
+function refreshActiveSearches() {
+  if (document.visibilityState !== 'visible') return;
+  if (!state?.profiles.some(profile => profile.notifications?.daily || profile.notifications?.newMatch)) return;
+  if (Date.now() - lastRequest >= refreshInterval) refreshListings();
+}
+$('#refresh').addEventListener('click', refreshListings);
+document.addEventListener('visibilitychange', refreshActiveSearches);
+setInterval(refreshActiveSearches, refreshInterval);
 for (const button of document.querySelectorAll('[data-close]')) {
   button.addEventListener('click', () => button.closest('dialog').close());
 }

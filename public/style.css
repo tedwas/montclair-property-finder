@@ -109,5 +109,16 @@ dd { margin: 0; color: var(--soft); }
   .town-illustration figcaption { inset: auto 8px 8px auto; }
   .dashboard { grid-template-columns: 1fr; }
   .top-content { min-height: 60px; }
-  .top-actions { flex-wrap: wrap; justify-content: flex-end; gap: 2px; }
+  .top-actions { flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .top-actions .quiet { padding-inline: 7px; }
 }
+
+.notification-options { display: grid; gap: 4px; }
+.notification-options .muted { margin-top: 4px; }
+#notifications-read { margin-top: 10px; }
+#notifications-content { margin-top: 12px; }
+#notifications-content > ul { padding: 0; list-style: none; margin: 0; }
+.notification { padding: 10px 0; border-top: 1px solid var(--line); }
+.notification h3 { margin: 0; }
+.notification .unread { color: var(--brick); font-size: .875rem; font-weight: 650; }
+.notification ul { padding-inline-start: 20px; margin: 4px 0; }
