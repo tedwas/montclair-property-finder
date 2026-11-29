@@ -6,7 +6,9 @@ A single-user dashboard for tracking places to buy or rent in Montclair, New Jer
 npm start
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Open **28 Marion Rd** to see the illustrative Active/Pending conflict. Try saving a listing or creating a search with its own filters. The demo has three records, sends no mail, and uses no third-party listing connections. The hero image is generated and depicts a fictional property.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Open **28 Marion Rd** to see the illustrative Active/Pending conflict. Try saving a listing or creating a search with its own filters. The demo has three records, sends no mail, and uses no third-party listing connections.
+
+The dashboard artwork is a generated editorial illustration that combines the Wellmont Theater and the Manhattan skyline as seen from nearby Eagle Rock Reservation.
 
 ## Live mode
 
