@@ -9,7 +9,9 @@ export const publicSources = [
   { id: 'montclair-arms', name: 'JCMLiving · Montclair Arms', origin: 'JCMLiving property management',
     format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-arms/availability/' },
   { id: 'montclair-estates', name: 'JCMLiving · Montclair Estates', origin: 'JCMLiving property management',
-    format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-estates/availability/' }
+    format: 'jcmliving', browserOnly: true, url: 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-estates/availability/' },
+  { id: 'essex-sheriff', name: 'Essex County Sheriff’s sales', origin: 'Essex County Sheriff’s Office',
+    format: 'sheriff-sales', url: 'https://salesweb.civilview.com/Sales/SalesSearch?countyId=2' }
 ];
 
 function clean(value = '') {
@@ -240,7 +242,38 @@ export function parseJcmRentals(html, url, checkedAt) {
   return [...units.values()];
 }
 
-function cloudflareRenderer(env, request, waitUntil) {
+export function parseSheriffSales(html, url, checkedAt) {
+  const tables = [...html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)];
+  const calendar = tables.find(([, table]) => /<th\b[^>]*>\s*Sheriff #\s*<\/th>/i.test(table)
+    && /<th\b[^>]*>\s*Sales Date\s*<\/th>/i.test(table))?.[1];
+  if (!/Essex County, NJ\s*-\s*Foreclosure Sales Listing/i.test(html) || !calendar) {
+    throw new Error('Essex County sale calendar could not be read');
+  }
+  const today = easternDate.format(new Date(checkedAt));
+  const notices = new Map();
+  let detailedRows = 0;
+  for (const [, row] of calendar.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(([, value]) => value);
+    if (cells.length !== 6) continue;
+    const detail = /href="(\/Sales\/SaleDetails\?PropertyId=\d+)"/i.exec(cells[0])?.[1];
+    if (!detail) throw new Error('Essex County sale record link could not be read');
+    detailedRows++;
+    const address = /^(.*?)\s+(?:UPPER\s+)?MONTCLAIR,?\s+NJ(?:\s+\d{5}(?:-\d{4})?)?$/i.exec(clean(cells[5]))?.[1];
+    if (!address) continue;
+    const id = clean(cells[1]);
+    const { availableBy: saleDate } = availableOn(clean(cells[2]), checkedAt);
+    if (!/^F-\d+$/.test(id) || !saleDate) throw new Error('Montclair auction details could not be read');
+    if (saleDate < today) continue;
+    notices.set(id, { id, address, saleDate, url: new URL(detail, url).href });
+  }
+  if (!detailedRows && !/no (?:sales|records) (?:found|available)/i.test(calendar)) {
+    throw new Error('Essex County sale calendar was incomplete');
+  }
+  return [...notices.values()].sort((left, right) => left.saleDate.localeCompare(right.saleDate)
+    || left.address.localeCompare(right.address));
+}
+
+function cloudflareRenderer(env, request, waitForSelector) {
   const accountId = env.CLOUDFLARE_ACCOUNT_ID;
   const token = env.CLOUDFLARE_BROWSER_RUN_TOKEN;
   if (!/^[a-f0-9]{32}$/i.test(accountId ?? '') || !token) return null;
@@ -252,7 +285,11 @@ function cloudflareRenderer(env, request, waitUntil) {
       redirect: 'error',
       signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, gotoOptions: { waitUntil, timeout: 15000 } })
+      body: JSON.stringify({
+        url,
+        gotoOptions: { waitUntil: waitForSelector ? 'domcontentloaded' : 'load', timeout: waitForSelector ? 9000 : 15000 },
+        ...(waitForSelector ? { waitForSelector: { selector: waitForSelector, timeout: 9000 } } : {})
+      })
     });
     if (!response.ok) throw new Error('Cloudflare Browser Run returned HTTP ' + response.status);
     const { success, result, meta } = await response.json();
@@ -268,7 +305,8 @@ function cloudflareRenderer(env, request, waitUntil) {
 export async function refreshPublicListings(feed, request, checkedAt, env) {
   let browserRendered = false;
   const configured = publicSources.find(source => source.url === feed.url && source.format === feed.format);
-  const render = configured ? cloudflareRenderer(env, request, configured.browserOnly ? 'networkidle2' : 'load') : null;
+  const selector = configured?.format === 'jcmliving' ? '#the-floorplans.gal-loaded .floor-plan-item' : null;
+  const render = configured ? cloudflareRenderer(env, request, selector) : null;
   const rows = await readPublicListings(feed, request, checkedAt, render && (async url => {
     if (new URL(url).origin !== new URL(feed.url).origin) throw new Error('Unexpected listing page origin');
     const html = await render(url);
@@ -307,6 +345,7 @@ export async function readPublicListings(feed, request, checkedAt, render = null
       return parse(await render(url));
     }
   };
+  if (feed.format === 'sheriff-sales') return read(feed.url, html => parseSheriffSales(html, feed.url, checkedAt));
   if (feed.format === 'lord-essex') return read(feed.url, html => parseLordEssex(html, checkedAt));
   if (feed.format === 'appfolio') return read(feed.url, html => parseAppFolioRentals(html, feed.url, checkedAt));
   if (feed.format === 'bozzuto') {

@@ -10,7 +10,7 @@ import { normalizeRows, refreshFeeds } from '../src/sources.js';
 import { createApp } from '../src/server.js';
 import { matches } from '../public/matching.js';
 import { digestTemplate } from '../public/digest-template.js';
-import { statusPresentation } from '../public/source-status.js';
+import { hasPriceDisagreement, statusPresentation } from '../public/source-status.js';
 
 const date = day => `2026-11-${day}T15:00:00.000Z`;
 const base = { city: 'Montclair', state: 'NJ', address: '28 Marion Rd', intent: 'buy',
@@ -151,4 +151,14 @@ test('API persists searches, saved listings and viewed state, and retries a dige
   assert.doesNotMatch(emails[2].text, /28 Marion/);
   assert.match(emails[2].html, /Daily digest · 1 new match/);
   assert.match(emails[2].html, /110 Sample Ave/);
+});
+
+test('price disagreement compares fresh reports with the same price basis', () => {
+  const asOf = Date.parse('2026-11-29T18:00:00Z');
+  const report = { price: 2200, checkedAt: '2026-11-29T17:00:00Z' };
+  const changed = { ...report, price: 2400 };
+  assert.equal(hasPriceDisagreement([report, changed], asOf), true);
+  assert.equal(hasPriceDisagreement([report, report], asOf), false);
+  assert.equal(hasPriceDisagreement([report, { ...changed, priceKind: 'starting-total' }], asOf), false);
+  assert.equal(hasPriceDisagreement([report, { ...changed, checkedAt: '2026-11-26T17:00:00Z' }], asOf), false);
 });

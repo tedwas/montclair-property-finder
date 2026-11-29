@@ -1,4 +1,4 @@
-import { hasFreshStatusCheck, statusPresentation } from '/source-status.js';
+import { hasFreshStatusCheck, hasPriceDisagreement, statusPresentation } from '/source-status.js';
 import { searchNotifications } from '/notifications.js';
 import { listingAddress as address, listingFacts, listingPrice, listingReference, listingType } from '/listing-format.js';
 import { digestTemplate } from '/digest-template.js';
@@ -135,9 +135,29 @@ function statusNote({ report, confirmed, stale }) {
     .filter(Boolean).join(' · ');
 }
 
+function renderAuctions() {
+  const panel = $('#auction-notices');
+  const source = state.health.find(item => item.format === 'sheriff-sales');
+  panel.hidden = !source || query.intent === 'rent' || view !== 'all';
+  if (panel.hidden) return;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const rows = (state.auctions ?? []).filter(row => row.saleDate >= today);
+  const count = rows.length ? ' (' + rows.length + ')' : '';
+  const note = source.health === 'Connected' ? 'Checked ' + checkTime(source.checkedAt)
+    : source.checkedAt ? 'Saved results from ' + checkTime(source.checkedAt) : 'Live check unavailable';
+  panel.innerHTML = '<summary>Essex County auction notices' + count + '</summary>'
+    + '<p class="muted">' + escape(note) + ' · Check the Sheriff’s calendar for postponements and cancellations.</p>'
+    + (rows.length ? '<ul>' + rows.map(row => '<li>' + sourceLink(address(row), row.url)
+        + ' · ' + date(row.saleDate) + '</li>').join('') + '</ul>'
+      : source.health === 'Connected' ? '<p>No upcoming Montclair auctions were posted at the last check.</p>' : '')
+    + '<p>' + sourceLink('Open the Sheriff’s sale calendar', source.url) + '</p>';
+}
+
 function renderListings() {
   if (!state) return;
   renderNotifications();
+  renderAuctions();
   let rows = state.listings.filter(row => view === 'saved'
     ? state.saved.includes(row.id)
     : matches(row, query));
@@ -192,6 +212,7 @@ function renderDetails(row) {
     ? `<a href="${escape(report.url)}" target="_blank" rel="noopener noreferrer">${escape(report.name)}</a>`
     : escape(report.name)}</strong>
     <span>${escape(report.status ?? 'Status unavailable')} · ${report.reportedAt ? 'Reported ' + date(report.reportedAt) + ' · ' : ''}Checked ${checkTime(report.checkedAt)}${hasFreshStatusCheck(report.checkedAt) ? '' : ' · Outside 48-hour window'}</span>
+    ${Number.isFinite(report.price) ? `<span>Advertised ${escape(listingPrice(report.price, row.intent, report.priceKind))}</span>` : ''}
     <span>Underlying feed: ${escape(report.origin)}${{
       'Unavailable': ' · Live check unavailable', 'Saved snapshot': ' · Live check unavailable',
       'Imported snapshot': ' · Imported snapshot'
@@ -204,6 +225,7 @@ function renderDetails(row) {
     <p class="muted">First seen ${date(row.firstSeen)} · Last checked ${date(row.lastChecked)}</p>
     ${data.length ? `<dl>${data.map(([label, value]) => `<dt>${label}</dt><dd>${escape(value)}</dd>`).join('')}</dl>` : ''}
     <h3>Source reports</h3>
+    ${hasPriceDisagreement(row.sources) ? '<p class="muted">Sources checked in the past 48 hours report different prices.</p>' : ''}
     <ul class="report-list">${reports || '<li>No current source reports.</li>'}</ul>
     <p class="muted"><a href="${escape(verifyUrl)}" target="_blank" rel="noopener noreferrer">Search this address on the web</a></p>
     <h3>Change history</h3>
@@ -218,11 +240,21 @@ function sourceLink(name, url) {
 
 function renderSources() {
   const names = new Set(state.health.map(source => source.name));
+  const exclusive = new Map();
+  for (const listing of state.listings) {
+    if (!listing.available || listing.sources.length !== 1) continue;
+    const id = listing.sources[0].id;
+    const counts = exclusive.get(id) ?? { buy: 0, rent: 0 };
+    counts[listing.intent]++;
+    exclusive.set(id, counts);
+  }
   const checks = state.health.map(source => {
-    const count = source.count === 1 ? '1 listing' : source.count + ' listings';
+    const isAuction = source.format === 'sheriff-sales';
+    const noun = isAuction ? 'auction notice' : 'listing';
+    const count = source.count + ' ' + noun + (source.count === 1 ? '' : 's');
     let status = 'Live check unavailable · ' + checkTime(source.attemptedAt ?? source.checkedAt);
     if (source.health === 'Connected') {
-      status = (source.count ? count : 'Checked successfully · 0 listings') + ' · ' + checkTime(source.checkedAt);
+      status = (source.count ? count : 'Checked successfully · ' + count) + ' · ' + checkTime(source.checkedAt);
       if (source.browserRendered) status += ' · Browser rendered';
     } else if (source.health === 'Saved snapshot') {
       status = (source.browserRendered ? 'Cloudflare capture · ' + count : 'Showing ' + count)
@@ -231,7 +263,10 @@ function renderSources() {
       const total = source.saleCount == null ? count : `${source.saleCount} for sale · ${source.rentalCount} for rent`;
       status = total + ' · Captured ' + checkTime(source.checkedAt);
     }
-    return `<dt>${sourceLink(source.name, source.url)}</dt><dd>${escape(status)}</dd>`;
+    const contribution = exclusive.get(source.id);
+    const unique = !isAuction && source.count > 0
+      ? ' · Only here: ' + (contribution?.buy ?? 0) + ' for sale, ' + (contribution?.rent ?? 0) + ' for rent' : '';
+    return `<dt>${sourceLink(source.name, source.url)}</dt><dd>${escape(status + unique)}</dd>`;
   }).join('');
   const references = state.catalog.filter(([name]) => !names.has(name));
   const links = references.filter(([, , url, searches]) => url || searches).map(([name, description, url, searches]) =>
@@ -242,7 +277,7 @@ function renderSources() {
     `<dt>${escape(name)}</dt><dd>${escape(description)}</dd>`).join('');
   $('#sources-content').innerHTML = '<p class="muted">A reported status shows what a source says and when it was checked. Confirmation requires two independent sources checked within 48 hours. Reports from the same feed count once.</p>'
     + '<h3>Sources feeding the dashboard</h3>'
-    + (checks ? '<dl>' + checks + '</dl><p class="muted">Zero means this source returned no listings in its own coverage.</p>'
+    + (checks ? '<dl>' + checks + '</dl><p class="muted">“Only here” counts dashboard records with one reporting source. Listings are matched by address and unit. Zero results apply to the individual source.</p>'
       : '<p class="muted">No automated checks have run here yet.</p>')
     + '<h3>Browse listings and public records</h3><dl>' + links + '</dl>'
     + (access ? '<h3>Access or setup needed</h3><dl>' + access + '</dl>' : '');

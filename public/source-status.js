@@ -6,6 +6,17 @@ export function hasFreshStatusCheck(checkedAt, asOf = Date.now()) {
   return age >= 0 && age <= confirmationWindow;
 }
 
+export function hasPriceDisagreement(sources, asOf = Date.now()) {
+  const prices = new Map();
+  for (const report of sources) {
+    if (!Number.isFinite(report.price) || !hasFreshStatusCheck(report.checkedAt, asOf)) continue;
+    const basis = report.priceKind ?? 'asking-price';
+    if (prices.has(basis) && prices.get(basis) !== report.price) return true;
+    prices.set(basis, report.price);
+  }
+  return false;
+}
+
 export function statusOf(sources, asOf = Date.now()) {
   const reported = sources.filter(source => statuses.includes(source.status));
   if (!reported.length) return 'Status unavailable';
