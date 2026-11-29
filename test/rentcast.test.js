@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rentCastCoverage } from '../src/rentcast.js';
+import { rentCastCoverage, rentCastSnapshot } from '../src/rentcast.js';
 
 const now = () => new Date('2026-11-29T16:00:00.000Z');
 const record = {
@@ -53,4 +53,30 @@ test('stops without a key or on an upstream quota failure', async () => {
   assert.equal(requests, 0);
   await assert.rejects(rentCastCoverage({ apiKey: 'test-key', request, now }), /HTTP 429 for ZIP 07042/);
   assert.equal(requests, 1);
+});
+
+test('captures sale and rental records for both ZIP codes with attributed, dated listing data', async () => {
+  const queries = [];
+  const source = { ...record, addressLine1: '123 North Fullerton Avenue, Apt 1', price: 2500, bedrooms: 0 };
+  const snapshot = await rentCastSnapshot({ apiKey: 'test-key', now, request: async url => {
+    const zipCode = url.searchParams.get('zipCode');
+    queries.push([url.pathname, zipCode]);
+    if (zipCode === '07043') return Response.json([]);
+    if (url.pathname.endsWith('/sale')) {
+      return Response.json([{ ...source, price: 420000, mlsName: 'GardenState', originalListingUrl: 'https://broker.example/listing' }]);
+    }
+    return Response.json([source, { ...source, id: 'older-duplicate', price: 2900, lastSeenDate: '2026-11-25' },
+      { ...source, id: 'stale', addressLine1: '456 Main Street', lastSeenDate: '2026-11-20' }]);
+  } });
+  assert.deepEqual(queries, [['/v1/listings/sale', '07042'], ['/v1/listings/sale', '07043'],
+    ['/v1/listings/rental/long-term', '07042'], ['/v1/listings/rental/long-term', '07043']]);
+  assert.equal(snapshot.health, 'Imported snapshot');
+  assert.equal(snapshot.checkedAt, now().toISOString());
+  assert.deepEqual(snapshot.rows.map(row => [row.intent, row.origin, row.status, row.price, row.unit, row.beds]), [
+    ['buy', 'GSMLS', 'Active', 420000, '1', 0],
+    ['rent', 'RentCast · original source unverified', null, 2500, '1', 0]
+  ]);
+  assert.equal(snapshot.rows[0].url, 'https://broker.example/listing');
+  assert.equal(snapshot.rows[1].url, undefined);
+  assert.equal(snapshot.rows[1].listingAgent, undefined);
 });

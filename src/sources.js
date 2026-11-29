@@ -3,18 +3,36 @@ import { refreshPublicListings, publicSources } from './public-listings.js';
 import { propertyKey, statuses } from './model.js';
 
 export const catalog = [
-  ['Valley & Bloom', 'Open leasing site · automated check blocked', 'https://www.valleyandbloom.com/floorplans'],
-  ['The Clair', 'Open leasing site · automated check blocked', 'https://livetheclair.com/'],
-  ['Montclair Mews', 'Open leasing site to check availability', 'https://www.affiliatedmgmt.com/property/montclair-mews/'],
-  ['RentCast', 'API key required for coverage check', 'https://developers.rentcast.io/reference/rental-listings-long-term'],
-  ['Zillow', 'Manual search · feed unconnected', 'https://www.zillow.com/montclair-nj/rentals/'],
-  ['Redfin', 'Manual search · feed unconnected', 'https://www.redfin.com/neighborhood/764595/NJ/Montclair/Montclair/rentals'],
-  ['Realtor.com', 'Manual search · feed unconnected', 'https://www.realtor.com/apartments/Montclair_NJ'],
-  ['Homes.com', 'Manual search · feed unconnected', 'https://www.homes.com/montclair-nj/houses-for-sale/'],
-  ['NJMLS', 'Public search · licensed feed unconnected', 'https://www.njmls.com/listings/'],
-  ['GSMLS', 'Licensed feed unconnected', 'https://img.gsmls.com/imagedb/newsletter/forms/IDX_Info.html'],
-  ['Apartments.com', 'Manual search · feed unconnected', 'https://www.apartments.com/montclair-nj/'],
-  ['PadMapper', 'Authorized integration required'], ['Apartment List', 'Authorized integration required'],
+  ['Zillow', 'Montclair listings', null, {
+    'For sale': 'https://www.zillow.com/montclair-nj/', 'For rent': 'https://www.zillow.com/montclair-nj/rentals/'
+  }],
+  ['Redfin', 'Montclair listings', null, {
+    'For sale': 'https://www.redfin.com/city/35939/NJ/Montclair',
+    'For rent': 'https://www.redfin.com/city/35939/NJ/Montclair/rentals'
+  }],
+  ['Realtor.com', 'Montclair listings', null, {
+    'For sale': 'https://www.realtor.com/realestateandhomes-search/Montclair_NJ',
+    'For rent': 'https://www.realtor.com/apartments/Montclair_NJ'
+  }],
+  ['Homes.com', 'Montclair listings', null, {
+    'For sale': 'https://www.homes.com/montclair-nj/houses-for-sale/',
+    'For rent': 'https://www.homes.com/montclair-nj/homes-for-rent/'
+  }],
+  ['NJMLS', 'Public MLS search', 'https://www.njmls.com/listings/'],
+  ['Compass', 'Brokerage sales search', 'https://www.compass.com/homes-for-sale/montclair-nj/'],
+  ['Coldwell Banker', 'Brokerage sales search', 'https://www.coldwellbanker.com/city/nj/montclair'],
+  ['Apartments.com', 'Montclair rentals', 'https://www.apartments.com/montclair-nj/'],
+  ['RentCafe', 'Rentals in 07042', 'https://www.rentcafe.com/apartments-for-rent/07042-nj/'],
+  ['JCMLiving', 'Montclair Arms availability', 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-arms/availability/'],
+  ['Goldberg Realty', 'Leasing pages for Montclair buildings', 'https://www.goldberg-realty.com/nj/montclair/apartments'],
+  ['Valley & Bloom', 'Leasing and floor plans', 'https://www.valleyandbloom.com/floorplans'],
+  ['The Clair', 'Leasing and floor plans', 'https://livetheclair.com/'],
+  ['Montclair Mews', 'Leasing and floor plans', 'https://www.affiliatedmgmt.com/property/montclair-mews/'],
+  ['Church Street Plaza', 'Leasing and floor plans', 'https://www.affiliatedmgmt.com/property/church-street-plaza/'],
+  ['Montclair affordable rentals', 'Township guide · contact each property about availability',
+    'https://www.montclairnjusa.org/Government/Departments/Planning-Community-Development/Affordable-Housing/Rental-Units'],
+  ['PadMapper', 'Montclair rental search', 'https://www.padmapper.com/apartments/montclair-nj'],
+  ['Apartment List', 'Montclair rental search', 'https://www.apartmentlist.com/nj/montclair'],
   ['Facebook Marketplace', 'Sign-in required'], ['Nextdoor', 'Sign-in required'],
   ['Expedia / Vrbo', 'Manual short-term rental search', 'https://www.expedia.com/Vacation-Rentals'],
   ['Airbnb', 'Manual short-term rental search', 'https://www.airbnb.com/'],
@@ -26,10 +44,11 @@ export const catalog = [
     'https://www.montclairnjusa.org/Government/Departments/Finance-and-Taxes/Tax-Collection-Water-Payments-Sewer-Payments'],
   ['SDL permit portal', 'Permit lookup · account required',
     'https://www.montclairnjusa.org/Government/Departments/Building-Office/Montclair-Properties-Information-Portal'],
-  ['Essex County Sheriff’s sales', 'Public auction notices', 'https://www.essexsheriff.com/foreclosure-listings/'],
+  ['Essex County Sheriff’s sales', 'Foreclosure auction notices', 'https://salesweb.civilview.com/Sales/SalesSearch?countyId=2'],
   ['Essex County probate', 'Manual records requests', 'https://essexsurrogate.com/faqs/'],
-  ['Local agents on Instagram', 'Manual leads · account may be required'],
-  ['Local brokerages', 'Brokerage feed unconnected']
+  ['Local agents on Instagram', 'Account may be required'],
+  ['GSMLS direct feed', 'Broker participation and a license required'],
+  ['RentCast', 'No snapshot imported']
 ];
 
 const textFields = ['unit', 'neighborhood', 'propertyType', 'petPolicy', 'availableBy', 'station', 'schoolZone',
