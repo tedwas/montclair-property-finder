@@ -2,7 +2,7 @@ import { listingAddress, listingFacts, listingPrice, listingReference, listingTy
 import { propertyKey } from '../src/model.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBrokerage, parseLordEssex, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
+import { parseBrokerage, parseJcmRentals, parseLordEssex, publicSources, readPublicListings, refreshPublicListings } from '../src/public-listings.js';
 
 const card = (id, town = 'Montclair Twp., NJ 07042') => `
   <div id="lw${id}" class="si-listing" data-url="/property-search/detail/32/${id}/montclair/">
@@ -79,6 +79,39 @@ test('Cloudflare results from a different destination or failed target do not be
       : Response.json({ success: true, result: card('123'), meta }), checkTime, cloudflareEnv),
     /did not return the requested listing page/);
   }
+});
+
+test('JCMLiving uses a browser first and imports specific units when the tables load', async () => {
+  const source = publicSources.find(feed => feed.id === 'montclair-arms');
+  const metadata = '<script type="application/ld+json">' + JSON.stringify({ '@graph': [{
+    '@type': ['ApartmentComplex', 'LocalBusiness'], address: {
+      streetAddress: '65 N Fullerton Ave', addressLocality: 'Montclair', addressRegion: 'NJ', postalCode: '07042'
+    }
+  }] }) + '</script>';
+  const noUnits = '<div class="floor-plan-item no-avail-true"><p>Contact leasing</p></div>';
+  const available = '<div class="floor-plan-item no-avail-false"><div class="features zeta">3 Beds, 2 Baths</div>'
+    + '<div class="sqft eta pth">1600 sq ft</div><table class="units-table"><tbody>'
+    + '<tr><th>Unit ID</th><th>Price</th><th>Availability</th></tr>'
+    + '<tr><td>09</td><td>$3,995</td><td><span class="dt-date">Available</span></td></tr>'
+    + '<tr><td>08</td><td>$4,095</td><td><span class="dt-date">12/4/2026</span></td></tr>'
+    + '</tbody></table></div>';
+  const shell = metadata + '<div id="the-floorplans" class="pr fp-isotope gal-loaded">';
+  const html = shell + noUnits + available + '</div>';
+  const calls = [];
+  const result = await refreshPublicListings(source, async (url, options) => {
+    calls.push(new URL(url).hostname);
+    const input = JSON.parse(options.body);
+    assert.equal(input.url, source.url);
+    assert.equal(input.gotoOptions.waitUntil, 'networkidle2');
+    return Response.json({ success: true, result: html, meta: { status: 200, finalUrl: source.url } });
+  }, checkTime, cloudflareEnv);
+  assert.deepEqual(calls, ['api.cloudflare.com']);
+  assert.equal(result.browserRendered, true);
+  assert.deepEqual(result.rows.map(row => [row.unit, row.price, row.beds, row.baths, row.sqft, row.status]),
+    [['09', 3995, 3, 2, 1600, 'Active'], ['08', 4095, 3, 2, 1600, 'Coming soon']]);
+  assert.deepEqual(parseJcmRentals(shell + noUnits + '</div>', source.url, checkTime), []);
+  assert.throws(() => parseJcmRentals(html.replace('gal-loaded', ''), source.url, checkTime), /did not finish/);
+  assert.throws(() => parseJcmRentals(html.replace('$3,995', 'Call for pricing'), source.url, checkTime), /incomplete/);
 });
 
 test('property manager availability keeps opening ID and infers the year across December', () => {

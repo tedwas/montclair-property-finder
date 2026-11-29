@@ -23,7 +23,6 @@ export const catalog = [
   ['Coldwell Banker', 'Brokerage sales search', 'https://www.coldwellbanker.com/city/nj/montclair'],
   ['Apartments.com', 'Montclair rentals', 'https://www.apartments.com/montclair-nj/'],
   ['RentCafe', 'Rentals in 07042', 'https://www.rentcafe.com/apartments-for-rent/07042-nj/'],
-  ['JCMLiving', 'Montclair Arms availability', 'https://jcmliving.com/apartment-rentals/nj/montclair/montclair-arms/availability/'],
   ['Goldberg Realty', 'Leasing pages for Montclair buildings', 'https://www.goldberg-realty.com/nj/montclair/apartments'],
   ['Valley & Bloom', 'Leasing and floor plans', 'https://www.valleyandbloom.com/floorplans'],
   ['The Clair', 'Leasing and floor plans', 'https://livetheclair.com/'],

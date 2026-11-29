@@ -225,7 +225,8 @@ function renderSources() {
       status = (source.count ? count : 'Checked successfully · 0 listings') + ' · ' + checkTime(source.checkedAt);
       if (source.browserRendered) status += ' · Browser rendered';
     } else if (source.health === 'Saved snapshot') {
-      status = 'Live check unavailable · Showing ' + count + ' from ' + checkTime(source.checkedAt);
+      status = (source.browserRendered ? 'Cloudflare capture · ' + count : 'Showing ' + count)
+        + ' from ' + checkTime(source.checkedAt) + ' · Live check unavailable';
     } else if (source.health === 'Imported snapshot') {
       const total = source.saleCount == null ? count : `${source.saleCount} for sale · ${source.rentalCount} for rent`;
       status = total + ' · Captured ' + checkTime(source.checkedAt);
