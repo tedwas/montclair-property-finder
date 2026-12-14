@@ -1,3 +1,8 @@
+
+
+## Project origins
+
+The [original build spec](docs/montclair-property-finder-spec.md) is preserved as written. It captures how the project started, before it evolved into the single-user dashboard documented here.
 # Montclair Property Finder
 
 A single-user dashboard for tracking places to buy or rent in Montclair, New Jersey. A demo shows what happens when listing sources disagree, prices change, or more than one feed carries the same property. Node.js 22 or newer. No dependencies to install.
