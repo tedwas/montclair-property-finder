@@ -1,8 +1,3 @@
-
-
-## Project origins
-
-The [original build spec](docs/montclair-property-finder-spec.md) is preserved as written. It captures how the project started, before it evolved into the single-user dashboard documented here.
 # Montclair Property Finder
 
 A single-user dashboard for tracking places to buy or rent in Montclair, New Jersey. A demo shows what happens when listing sources disagree, prices change, or more than one feed carries the same property. Node.js 22 or newer. No dependencies to install.
@@ -18,6 +13,10 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Try saving a listing or cre
 Open the **28 Marion Rd** listing to compare the two sample reports. One source shows **Active** and the other shows **Pending**. The dashboard flags the disagreement and shows both reports and their dates so you can see why the status is uncertain.
 
 The dashboard artwork is a generated editorial illustration that combines the Wellmont Theater and the Manhattan skyline as seen from nearby Eagle Rock Reservation.
+
+## Project origins
+
+The [original build spec](docs/montclair-property-finder-spec.md) is preserved as written. It captures how the project started, before it evolved into the single-user dashboard documented here.
 
 ## Live mode
 
